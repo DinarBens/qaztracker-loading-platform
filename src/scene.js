@@ -215,10 +215,10 @@
       return '<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet"><rect width="640" height="400" style="fill:var(--soft)"/>' +
         [150, 115, 82, 52].map((r, k) => '<ellipse cx="170" cy="300" rx="' + (r * 1.5) + '" ry="' + r + '" style="fill:none;stroke:var(--axis);stroke-width:' + (k ? 1 : 2) + '"/>').join('') +
         '<path d="' + path + '" style="fill:none;stroke:var(--s1);stroke-width:4;stroke-dasharray:2 7;stroke-linecap:round"/>' +
-        '<rect x="540" y="96" width="70" height="44" rx="6" style="fill:var(--panel);stroke:var(--axis)"/><text x="575" y="123" text-anchor="middle" style="font:600 13px sans-serif;fill:var(--ink)">ДСУ</text>' +
+        '<rect x="540" y="96" width="70" height="44" rx="6" style="fill:var(--panel);stroke:var(--axis)"/><text x="575" y="123" text-anchor="middle" style="font:600 13px sans-serif;fill:var(--ink)">' + esc(site.dest) + '</text>' +
         '<circle cx="' + (120 + pointIdx * 40) + '" cy="' + (300 - pointIdx * 30) + '" r="10" style="fill:var(--s6);stroke:#fff;stroke-width:3"/><text x="' + (138 + pointIdx * 40) + '" y="' + (322 - pointIdx * 30) + '" style="font:600 13px sans-serif;fill:var(--ink)">' + esc(site.points[pointIdx].short) + '</text>' +
-        '<text x="330" y="236" style="font:13px sans-serif;fill:var(--ink2)">технологическая дорога, ' + site.routeKm + ' км</text>' + truck +
-        (tr ? '<text x="16" y="28" style="font:600 14px sans-serif;fill:var(--ink)">' + esc(tr.model + ' · ' + tr.plate) + '</text><text x="16" y="48" style="font:13px sans-serif;fill:var(--ink2)">' + (moving ? 'в пути к ДСУ, ' + Math.round(p * 100) + '%' : S.trip ? 'на погрузке' : 'рейс завершён') + '</text>' : '') + '</svg>';
+        '<text x="330" y="236" style="font:13px sans-serif;fill:var(--ink2)">' + esc(site.road) + ', ' + site.routeKm + ' км</text>' + truck +
+        (tr ? '<text x="16" y="28" style="font:600 14px sans-serif;fill:var(--ink)">' + esc(tr.model + ' · ' + tr.plate) + '</text><text x="16" y="48" style="font:13px sans-serif;fill:var(--ink2)">' + (moving ? 'в пути: ' + esc(site.dest) + ', ' + Math.round(p * 100) + '%' : S.trip ? 'на погрузке' : 'рейс завершён') + '</text>' : '') + '</svg>';
     }
     const docks = site.points.map((pt, i) => '<g><rect x="' + (300 + i * 90) + '" y="150" width="20" height="60" style="fill:' + (i === pointIdx ? 'var(--acc)' : 'var(--band)') + '"/><text x="' + (310 + i * 90) + '" y="232" text-anchor="middle" style="font:600 12px sans-serif;fill:var(--ink)">' + esc(pt.short) + '</text></g>').join('');
     return '<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet"><rect width="640" height="400" style="fill:var(--soft)"/>' +

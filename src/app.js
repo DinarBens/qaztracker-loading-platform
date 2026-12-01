@@ -10,7 +10,7 @@
   const hrs = s => num(s / 3600, 1);
 
   const st = {
-    site: LS.get('site', 'factory'), point: 'all', date: TODAY, shift: 'all', page: 'overview',
+    site: LS.get('site', 'quarry'), point: 'all', date: TODAY, shift: 'all', page: 'overview',
     zoom: 0, sel: [], playhead: null, lost: false,
     ar: { point: null, t: null, playing: false, speed: 8, ai: true, tab: 'map', file: null },
     set: {}, edits: {}, reasons: LS.get('reasons', {}), tf: { q: '', st: 'all', sort: 'arrive', dir: 1 },
@@ -59,7 +59,7 @@
     const s = site();
     $('#links').innerHTML = PAGES.map(([id, n]) => '<a href="#' + id + '"' + (st.page === id ? ' aria-current="page"' : '') + '><span>' + n + '</span>' + (id === 'downtime' ? '<span class="cnt" id="dtc" hidden></span>' : '') + '</a>').join('');
     $('#bar').innerHTML =
-      '<div class="seg" role="group" aria-label="Площадка">' + Object.values(Q.SITES).map(x => '<button data-site="' + x.id + '" aria-pressed="' + (x.id === s.id) + '">' + (x.kind === 'items' ? 'Завод' : 'Карьер') + '</button>').join('') + '</div>' +
+      '<div class="seg" role="group" aria-label="Площадка">' + Object.values(Q.SITES).map(x => '<button data-site="' + x.id + '" aria-pressed="' + (x.id === s.id) + '">' + esc(x.short) + '</button>').join('') + '</div>' +
       '<select id="fPoint" aria-label="Точка погрузки"><option value="all">Все точки · ' + esc(s.name) + '</option>' + s.points.map(p => '<option value="' + p.id + '"' + (st.point === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
       '<input type="date" id="fDate" value="' + st.date + '" aria-label="Дата">' +
       '<select id="fShift" aria-label="Смена"><option value="all">' + (s.shifts.length > 1 ? 'Сутки' : 'Вся смена') + '</option>' + (s.shifts.length > 1 ? s.shifts.map((x, i) => '<option value="' + i + '"' + (String(i) === st.shift ? ' selected' : '') + '>' + x.name + ' · ' + Q.fmtT(x.from) + '–' + Q.fmtT(x.to) + '</option>').join('') : '') + '</select>' +
@@ -426,7 +426,7 @@
 
   /* ---------- запуск ---------- */
   function route() { const h = location.hash.slice(1); st.page = PAGES.some(p => p[0] === h) ? h : 'overview'; render(); }
-  if (!Q.SITES[st.site]) st.site = 'factory';
+  if (!Q.SITES[st.site]) st.site = 'quarry';
   shell(); window.addEventListener('hashchange', route); route();
   new MutationObserver(() => render()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render()); } catch (e) { }

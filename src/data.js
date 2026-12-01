@@ -4,42 +4,8 @@
   const H = 3600;
 
   const SITES = {
-    factory: {
-      id: 'factory', name: 'Ковровая фабрика', place: 'Шымкент', kind: 'items',
-      unit: ['рулон', 'рулона', 'рулонов'], unitCap: 'Рулоны',
-      measure: { label: 'Площадь', unit: 'м²' }, density: null,
-      price: 150000, priceUnit: 'за рулон',
-      methods: [{ id: 'nominal', name: 'Номинал по артикулу' }, { id: 'scale', name: 'По весовой' }],
-      points: [
-        { id: 'a1', name: 'Арка №1 · склад готовой продукции', short: 'Арка №1', type: 'Стационарная арка', cams: '2 камеры 4 Мп, ИК', per: 100, mass: 0.15 },
-        { id: 'a2', name: 'Арка №2 · рампа 3', short: 'Арка №2', type: 'Стационарная арка', cams: '2 камеры 4 Мп, ИК', per: 100, mass: 0.15 },
-        { id: 'm1', name: 'Мобильная арка · цех 2', short: 'Моб. арка', type: 'Мобильная арка', cams: '1 камера 4 Мп', per: 100, mass: 0.15 }
-      ],
-      fleet: [
-        { plate: '512 KTA 17', model: 'MAN TGX, тент', plan: [56, 78] },
-        { plate: '087 AMN 17', model: 'Volvo FH, тент', plan: [52, 74] },
-        { plate: '144 ZAK 17', model: 'ГАЗель NEXT', plan: [8, 14] },
-        { plate: '340 BCD 13', model: 'Mercedes Actros, тент', plan: [50, 72] },
-        { plate: '628 OKM 13', model: 'Isuzu NPR', plan: [14, 22] },
-        { plate: '761 HKA 17', model: 'КАМАЗ 65207, тент', plan: [40, 58] },
-        { plate: '219 RTE 17', model: 'DAF XF, тент', plan: [54, 76] },
-        { plate: '903 SPE 02', model: 'Scania R450, тент', plan: [56, 78] }
-      ],
-      phases: ['Захват', 'Проезд', 'Укладка'], delay: 'Задержки',
-      phaseMean: [12, 30, 14], phaseSd: [3, 7, 3.5], delayMean: 8,
-      cycleNorm: 50, oeePlan: 0.6,
-      norms: { cyc: [45, 90], trip: [8, 95] },
-      toTruck: 'В машину', other: 'Возврат на склад', empty: 'Пустой проход', emptyPl: 'Пустые проходы',
-      otherProb: 0.015, emptyProb: 0.06, fill: null,
-      waits: [[0.25, 20, 60], [0.45, 5, 20], [0.3, 1, 5]],
-      idleProb: 0.1, position: [60, 170], depart: [40, 110],
-      shifts: [{ name: 'Смена 1', from: 8 * H, to: 20 * H }],
-      breaks: [{ name: 'Обед', from: 13 * H, to: 14 * H }],
-      gps: false, routeKm: 0.6,
-      ai: { unit: 'Рулон', empty: 'Пустой проход', other: 'Возврат', truck: 'Машина', carrier: 'Погрузчик' }
-    },
     quarry: {
-      id: 'quarry', name: 'Карьер «Южный»', place: 'Туркестанская обл.', kind: 'buckets',
+      id: 'quarry', name: 'Карьер «Южный»', short: 'Карьер', place: 'Туркестанская обл.', kind: 'buckets',
       unit: ['ковш', 'ковша', 'ковшей'], unitCap: 'Ковши',
       measure: { label: 'Объём', unit: 'м³' }, density: 1.6,
       price: 2400, priceUnit: 'за м³',
@@ -73,9 +39,41 @@
         { name: 'Обед', from: 25 * H, to: 25 * H + 40 * 60 },
         { name: 'Тех. перерыв', from: 28 * H, to: 28 * H + 20 * 60 }
       ],
-      gps: true, routeKm: 2.6, geo: [42.4712, 69.8924],
+      gps: true, routeKm: 2.6, dest: 'ДСУ', road: 'технологическая дорога', geo: [42.4712, 69.8924],
       ai: { unit: 'Полный ковш', empty: 'Пустой ковш', other: 'Ковш в отвал', truck: 'Самосвал', carrier: 'Экскаватор' }
-    }
+    },
+    pit: {
+      id: 'pit', name: 'Котлован ЖК «Нурлы»', short: 'Котлован', place: 'Шымкент', kind: 'buckets',
+      unit: ['ковш', 'ковша', 'ковшей'], unitCap: 'Ковши',
+      measure: { label: 'Объём', unit: 'м³' }, density: 1.8,
+      price: 1800, priceUnit: 'за м³',
+      methods: [{ id: 'nominal', name: 'Номинальный объём' }, { id: 'fill', name: 'По заполнению ковша (ИИ)' }, { id: 'scale', name: 'По весовой' }],
+      points: [
+        { id: 'h2', name: 'Экскаватор Hyundai R330 №2', short: 'Hyundai №2', type: 'Камера на экскаваторе', cams: '1 камера 4 Мп + GPS', per: 1.6, mass: 1.6 * 1.8 },
+        { id: 'd5', name: 'Экскаватор Doosan DX300 №5', short: 'Doosan №5', type: 'Камера на экскаваторе', cams: '1 камера 4 Мп + GPS', per: 1.5, mass: 1.5 * 1.8 }
+      ],
+      fleet: [
+        { plate: '318 KAM 17', model: 'КАМАЗ 65115', cap: 10 },
+        { plate: '502 KAM 17', model: 'КАМАЗ 6520', cap: 12 },
+        { plate: '227 HOW 17', model: 'HOWO A7', cap: 16 },
+        { plate: '689 KAM 13', model: 'КАМАЗ 65115', cap: 10 },
+        { plate: '144 SHM 17', model: 'Shacman X3000', cap: 17 },
+        { plate: '760 KAM 17', model: 'КАМАЗ 6520', cap: 12 }
+      ],
+      phases: ['Копание', 'Поворот', 'Разгрузка'], delay: 'Микрозадержки',
+      phaseMean: [5.5, 5, 3.8], phaseSd: [1.3, 1.1, 0.9], delayMean: 13,
+      cycleNorm: 19, oeePlan: 0.5,
+      norms: { cyc: [15, 30], trip: [2, 7] },
+      toTruck: 'В самосвал', other: 'В отвал', empty: 'Пустой ковш', emptyPl: 'Пустые ковши',
+      otherProb: 0.06, emptyProb: 0.05, fill: [0.75, 1.05],
+      waits: [[0.06, 8, 25], [0.25, 2, 6], [0.69, 0.2, 1.2]],
+      idleProb: 0.03, position: [20, 45], depart: [10, 22],
+      shifts: [{ name: 'Смена 1', from: 8 * H, to: 20 * H }],
+      breaks: [{ name: 'Обед', from: 13 * H, to: 14 * H }],
+      gps: true, routeKm: 14, dest: 'Полигон', road: 'вывоз грунта', geo: [42.3417, 69.5901],
+      ai: { unit: 'Полный ковш', empty: 'Пустой ковш', other: 'Ковш в отвал', truck: 'Самосвал', carrier: 'Экскаватор' }
+    },
+
   };
 
   const IDLE_REASONS = ['Не указана', 'Нет машины', 'Перерыв вне графика', 'Поломка техники', 'Нет продукции или материала', 'Оформление документов', 'Перестановка техники', 'Другое'];
