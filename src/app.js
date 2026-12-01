@@ -167,7 +167,7 @@
       '<div class="seg"><button id="zOut" aria-label="Уменьшить масштаб">−</button><button id="zIn" aria-label="Увеличить масштаб">+</button></div></div></header><div id="tl"></div><div class="selbar row" id="selbar"></div></section>' +
       '<div class="grid2">' + destCard(s.toTruck, M, 'truck') + destCard(s.other, M, 'other') + '</div>' +
       '<section class="panel"><header><h2>Динамика по часам</h2><div class="row"><div class="legend"><span><i style="background:var(--s1)"></i>' + s.toTruck + ', ' + u + '</span><span><i style="background:var(--s2)"></i>' + s.other + ', ' + u + '</span>' + (st.lost ? '<span><i class="h"></i>Не добрано до нормы</span>' : '') + '</div><label class="toggle"><input type="checkbox" id="lost"' + (st.lost ? ' checked' : '') + '>Упущенная выгода</label></div></header><div class="fig" id="cDyn"></div><p class="note">Над столбцами — сколько машин закончили погрузку за час.</p></section>' +
-      '<div class="grid2">' +
+      '<div class="grid4">' +
       '<section class="panel"><header><h2>Накопленный объём</h2><div class="legend"><span><i style="background:var(--s1)"></i>Факт</span><span><i style="background:var(--ink2)"></i>Норма</span></div></header><div class="fig" id="cCum"></div></section>' +
       '<section class="panel"><header><h2>Баланс времени</h2><button class="btn sm" id="toDt">Журнал простоев</button></header>' + balance(M) + '</section>' +
       '<section class="panel"><header><h2>Из чего состоит цикл, с</h2><div class="legend">' + s.phases.map((p, k) => '<span><i style="background:var(--' + ['s1', 's2', 's5'][k] + ')"></i>' + p + '</span>').join('') + '<span><i style="background:var(--s6)"></i>' + s.delay + '</span></div></header><div class="fig" id="cPh"></div></section>' +
