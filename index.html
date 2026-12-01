@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QAZTRACKER Контроль погрузки</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE рабочий пульт диспетчера погрузки: плотно, точно, без украшений
+   IDEA сменный журнал + видеопульт: каждый цикл погрузки — штрих на ленте, каждая машина — блок с номером
+   PICTURE лента смены во всю ширину под главными цифрами, синхронная с видеоархивом
+   COLOUR светлая тема: белое поле и светлая навигация, оксфордский синий #0b1f4b для активного раздела, маджента #e0115f для потерь и аномалий; серии синий / оранжевый / фиолетовый / красный
+   TYPE Red Hat Display 700 для заголовков и цифр, Red Hat Text для текста
+   LAYOUT слева синяя колонка навигации, сверху фильтры смены; ниже 900px навигация — строка вкладок, фильтры переносятся */
+:root{color-scheme:only light;
+--bg:#ffffff;--panel:#ffffff;--soft:#f4f6fb;
+--line:#dde2ec;--ink:#0e1530;--ink2:#545c75;
+--band:#0b1f4b;--band2:#16306e;--bandInk:#e8edfb;
+--acc:#e0115f;
+--s1:#257de0;--s2:#f47230;--s3:#6a4ce2;--s4:#dc3c3d;
+--s5:#00b894;--s6:#f2a600;
+--good:#0b7a24;--grid:#eceff5;--axis:#c2c8d6;
+--wait:#d9dee8;--ghost:#c9cfdc}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#ffffff;color:var(--ink);font:15px/1.5 'Red Hat Text',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Red Hat Display','Red Hat Text',system-ui,sans-serif;letter-spacing:-.02em;margin:0;line-height:1.1}
+h1{font-size:clamp(26px,3vw,36px);font-weight:700;text-wrap:balance}
+h2{font-size:19px;font-weight:700}
+h3{font-size:16px;font-weight:700}
+p{margin:0}
+a{color:var(--s1)}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100%}
+.nav{background:#f3f5fa;color:var(--ink);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 14px}
+.brand{color:var(--band);font-family:'Red Hat Display',sans-serif;font-weight:700;font-size:20px;letter-spacing:.01em;line-height:1.15;padding:0 8px}
+.brand small{display:block;color:var(--ink2);font:500 13px/1.3 'Red Hat Text',sans-serif;letter-spacing:0;margin-top:4px}
+.links{display:flex;flex-direction:column;gap:2px}
+.links a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none;white-space:nowrap}
+.links a:hover{background:rgba(11,31,75,.07)}
+.links a[aria-current=page]{background:var(--band);color:#fff;font-weight:600}
+.links .cnt{font-size:12px;background:var(--acc);color:#fff;border-radius:99px;padding:1px 7px;font-weight:600}
+.navfoot{margin-top:auto;font-size:13px;color:var(--ink2);padding:0 8px;line-height:1.4}
+.main{display:flex;flex-direction:column;min-height:100%}
+.bar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;padding:12px max(2vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.bar .grow{flex:1}
+.demo{font-size:13px;color:var(--ink2);white-space:nowrap}
+.view{padding:22px max(2vw,16px) 56px;width:100%;max-width:1480px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:transparent;padding:0 14px;min-height:40px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff}
+select,input[type=date],input[type=time],input[type=text],input[type=number],textarea{font-size:16px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--panel);color:var(--ink)}
+textarea{padding:10px;width:100%;min-height:160px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace}
+input[type=number]{width:96px}
+label.f{display:grid;gap:4px;font-size:13px;color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn:hover{border-color:var(--axis)}
+.btn.pri{background:var(--band);border-color:var(--band);color:#fff}
+.btn.red{color:var(--s4)}
+.btn.sm{min-height:34px;padding:0 10px;font-size:14px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.row.sb{justify-content:space-between}
+.stack{display:grid;gap:16px}
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px}
+.panel>header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.muted{color:var(--ink2)}
+.small{font-size:13px}
+.head{display:grid;gap:8px;margin-bottom:16px}
+.head p{color:var(--ink2);font-size:16px;max-width:70ch}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel);display:grid;gap:4px;align-content:start}
+.kpi .l{font-size:13px;color:var(--ink2)}
+.kpi .v{font:700 clamp(22px,2.2vw,30px)/1.1 'Red Hat Display',sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.kpi .v small{font:500 15px 'Red Hat Text',sans-serif;color:var(--ink2);letter-spacing:0}
+.kpi .s{font-size:13px;color:var(--ink2)}
+.kpi.key{background:var(--band);border-color:var(--band);color:#fff}
+.kpi.key .l,.kpi.key .s,.kpi.key .v small{color:#c9d4f4}
+.kpi.bad .v{color:var(--acc)}
+.meter{position:relative;height:8px;border-radius:99px;background:rgba(255,255,255,.18);margin:6px 0 2px}
+.meter i{position:absolute;inset:0 auto 0 0;border-radius:99px;background:#fff}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--acc)}
+.alarm{border:1px solid var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--panel));border-radius:12px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.alarm strong{color:var(--acc);font-family:'Red Hat Display',sans-serif;font-size:17px;margin-right:6px}
+.chip{border-radius:99px;border:1px solid var(--line);background:var(--panel);padding:4px 11px;font-size:13px;cursor:pointer;min-height:32px;white-space:nowrap}
+.chip:hover{border-color:var(--acc)}
+.chip b{font-variant-numeric:tabular-nums;margin-right:4px}
+.chip[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.legend i.h{background:repeating-linear-gradient(135deg,var(--ghost) 0 2px,transparent 2px 5px)!important;border:1px solid var(--ghost)}
+.tl{display:grid;grid-template-columns:112px minmax(0,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.tl-l{border-right:1px solid var(--line);font-size:13px}
+.tl-l div{display:flex;align-items:center;padding:0 10px;color:var(--ink2);line-height:1.2}
+.tl-l div.pt{font-weight:600;color:var(--ink)}
+.tl-s{overflow-x:auto;position:relative;cursor:crosshair}
+.tl-s canvas{position:sticky;left:0;display:block}
+.selbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;margin-top:10px;min-height:40px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.fig{position:relative;height:270px}
+.fig.sm{height:190px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig text{font:13px 'Red Hat Text',sans-serif;fill:var(--ink2)}
+.fig text.lab{fill:var(--ink);font-weight:600}
+.fig text.halo{paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.gl{stroke:var(--grid)}
+.ax{stroke:var(--axis)}
+.ref{stroke:var(--ink2);stroke-dasharray:4 4}
+.band-n{fill:color-mix(in srgb,var(--s5) 14%,transparent)}
+.hbars{display:grid;gap:8px}
+.hbar{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.hbar .t{height:14px;border-radius:4px;background:var(--soft);position:relative;overflow:hidden}
+.hbar .t i{position:absolute;inset:0 auto 0 0;border-radius:4px}
+.hbar .n{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2);text-align:right;min-width:110px}
+.phase{display:flex;height:12px;border-radius:4px;overflow:hidden;gap:2px;margin:8px 0}
+.phase i{display:block;height:100%}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;font-size:14px}
+.kv b{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.scroll{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:14px}
+table.t th{font-weight:600;color:var(--ink2);text-align:left;border-bottom:1px solid var(--line);padding:8px;white-space:nowrap;font-size:13px}
+table.t th.s{cursor:pointer}
+table.t th.s:hover{color:var(--ink)}
+table.t td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.t tr.click{cursor:pointer}
+table.t tr.click:hover td{background:var(--soft)}
+table.t tfoot td{font-weight:700;border-bottom:0}
+.num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nw{white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;font-size:13px;white-space:nowrap;border:1px solid var(--line)}
+.pill i{width:8px;height:8px;border-radius:50%}
+.vid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start}
+.screen{position:relative;aspect-ratio:16/9;background:#05080f;border-radius:10px;overflow:hidden}
+.screen canvas,.screen video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:10px}
+.ctrl .tm{font:600 16px 'Red Hat Display',sans-serif;font-variant-numeric:tabular-nums;min-width:78px}
+input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:99px;background:var(--soft);flex:1;min-width:140px;margin:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--band);border:3px solid var(--panel);box-shadow:0 0 0 1px var(--axis)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--band);border:3px solid var(--panel)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tabs button{border:0;background:transparent;padding:10px 12px;min-height:40px;cursor:pointer;border-bottom:2px solid transparent;color:var(--ink2)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--band);font-weight:600}
+.map{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--soft)}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.list{display:grid;gap:2px;max-height:330px;overflow:auto}
+.list button{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;text-align:left;border:0;background:transparent;padding:8px;border-radius:8px;cursor:pointer;font-size:14px}
+.list button:hover{background:var(--soft)}
+.list b{font-variant-numeric:tabular-nums}
+.live{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px}
+.cam h3{display:flex;align-items:center;gap:8px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--good);display:inline-block}
+.dot.off{background:var(--s4)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;min-height:40px}
+.toggle input{width:18px;height:18px;accent-color:var(--band)}
+.rule{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rule:last-child{border-bottom:0}
+.tg{background:var(--soft);border-radius:12px;padding:14px;font-size:14px;white-space:pre-wrap;line-height:1.5;border:1px solid var(--line)}
+.modal{position:fixed;inset:0;background:rgba(4,9,24,.55);display:grid;place-items:center;z-index:50;padding:16px}
+.dlg{background:var(--panel);border-radius:14px;padding:20px;width:min(620px,100%);max-height:calc(100vh - 32px);overflow:auto;display:grid;gap:14px;border:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:70;font-size:14px;display:none;max-width:calc(100vw - 32px)}
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.45;max-width:300px;display:none}
+.tip b{font-weight:700}
+.note{font-size:13px;color:var(--ink2)}
+.empty{padding:28px;text-align:center;color:var(--ink2)}
+@media(max-width:1180px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1000px){.grid2,.vid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.nav{height:auto;flex-direction:row;align-items:center;gap:12px;padding:8px 12px;z-index:8;overflow-x:auto}.links{flex-direction:row}.brand small,.navfoot{display:none}.brand{font-size:16px;padding:0}.bar{position:static}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpi{padding:10px 12px}.grid3{grid-template-columns:minmax(0,1fr)}.tl{grid-template-columns:76px minmax(0,1fr)}.hbar{grid-template-columns:minmax(0,1fr) auto}.hbar .t{grid-column:1/-1;order:3}.fig{height:230px}table.t{font-size:13px}table.t th,table.t td{padding:6px 5px}.rule{grid-template-columns:auto minmax(0,1fr)}.rule>:last-child{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="nav" aria-label="Разделы">
+    <div class="brand">QAZTRACKER<small>Контроль погрузки</small></div>
+    <div class="links" id="links"></div>
+    <div class="navfoot" id="navfoot"></div>
+  </nav>
+  <div class="main">
+    <header class="bar" id="bar"></header>
+    <main class="view" id="view"><p class="empty">Загрузка платформы…</p></main>
+  </div>
+</div>
+<div class="modal" id="modal" style="display:none"></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+/* QAZTRACKER · Контроль погрузки — демо-данные и расчёты */
+(function (G) {
+  'use strict';
+  const H = 3600;
+
+  const SITES = {
+    factory: {
+      id: 'factory', name: 'Ковровая фабрика', place: 'Шымкент', kind: 'items',
+      unit: ['рулон', 'рулона', 'рулонов'], unitCap: 'Рулоны',
+      measure: { label: 'Площадь', unit: 'м²' }, density: null,
+      price: 150000, priceUnit: 'за рулон',
+      methods: [{ id: 'nominal', name: 'Номинал по артикулу' }, { id: 'scale', name: 'По весовой' }],
+      points: [
+        { id: 'a1', name: 'Арка №1 · склад готовой продукции', short: 'Арка №1', type: 'Стационарная арка', cams: '2 камеры 4 Мп, ИК', per: 100, mass: 0.15 },
+        { id: 'a2', name: 'Арка №2 · рампа 3', short: 'Арка №2', type: 'Стационарная арка', cams: '2 камеры 4 Мп, ИК', per: 100, mass: 0.15 },
+        { id: 'm1', name: 'Мобильная арка · цех 2', short: 'Моб. арка', type: 'Мобильная арка', cams: '1 камера 4 Мп', per: 100, mass: 0.15 }
+      ],
+      fleet: [
+        { plate: '512 KTA 17', model: 'MAN TGX, тент', plan: [56, 78] },
+        { plate: '087 AMN 17', model: 'Volvo FH, тент', plan: [52, 74] },
+        { plate: '144 ZAK 17', model: 'ГАЗель NEXT', plan: [8, 14] },
+        { plate: '340 BCD 13', model: 'Mercedes Actros, тент', plan: [50, 72] },
+        { plate: '628 OKM 13', model: 'Isuzu NPR', plan: [14, 22] },
+        { plate: '761 HKA 17', model: 'КАМАЗ 65207, тент', plan: [40, 58] },
+        { plate: '219 RTE 17', model: 'DAF XF, тент', plan: [54, 76] },
+        { plate: '903 SPE 02', model: 'Scania R450, тент', plan: [56, 78] }
+      ],
+      phases: ['Захват', 'Проезд', 'Укладка'], delay: 'Задержки',
+      phaseMean: [12, 30, 14], phaseSd: [3, 7, 3.5], delayMean: 8,
+      cycleNorm: 50, oeePlan: 0.6,
+      norms: { cyc: [45, 90], trip: [8, 95] },
+      toTruck: 'В машину', other: 'Возврат на склад', empty: 'Пустой проход', emptyPl: 'Пустые проходы',
+      otherProb: 0.015, emptyProb: 0.06, fill: null,
+      waits: [[0.25, 20, 60], [0.45, 5, 20], [0.3, 1, 5]],
+      idleProb: 0.1, position: [60, 170], depart: [40, 110],
+      shifts: [{ name: 'Смена 1', from: 8 * H, to: 20 * H }],
+      breaks: [{ name: 'Обед', from: 13 * H, to: 14 * H }],
+      gps: false, routeKm: 0.6,
+      ai: { unit: 'Рулон', empty: 'Пустой проход', other: 'Возврат', truck: 'Машина', carrier: 'Погрузчик' }
+    },
+    quarry: {
+      id: 'quarry', name: 'Карьер «Южный»', place: 'Туркестанская обл.', kind: 'buckets',
+      unit: ['ковш', 'ковша', 'ковшей'], unitCap: 'Ковши',
+      measure: { label: 'Объём', unit: 'м³' }, density: 1.6,
+      price: 2400, priceUnit: 'за м³',
+      methods: [{ id: 'nominal', name: 'Номинальный объём' }, { id: 'fill', name: 'По заполнению ковша (ИИ)' }, { id: 'scale', name: 'По весовой' }],
+      points: [
+        { id: 'e3', name: 'Экскаватор SANY SY500H №3', short: 'SANY №3', type: 'Камера на экскаваторе', cams: '1 камера 4 Мп + GPS', per: 2.8, mass: 2.8 * 1.6 },
+        { id: 'e7', name: 'Экскаватор Komatsu PC400 №7', short: 'Komatsu №7', type: 'Камера на экскаваторе', cams: '1 камера 4 Мп + GPS', per: 1.9, mass: 1.9 * 1.6 }
+      ],
+      fleet: [
+        { plate: '417 ABT 13', model: 'КАМАЗ 6520', cap: 12 },
+        { plate: '238 STR 17', model: 'SITRAK C7H', cap: 17 },
+        { plate: '592 KZA 13', model: 'КАМАЗ 6520', cap: 12 },
+        { plate: '675 HOW 13', model: 'HOWO A7', cap: 16 },
+        { plate: '804 SHM 17', model: 'Shacman X3000', cap: 17 },
+        { plate: '129 KMZ 13', model: 'КАМАЗ 65115', cap: 10 },
+        { plate: '356 STR 13', model: 'SITRAK C7H', cap: 17 },
+        { plate: '448 HOW 17', model: 'HOWO A7', cap: 16 }
+      ],
+      phases: ['Копание', 'Поворот', 'Разгрузка'], delay: 'Микрозадержки',
+      phaseMean: [6, 5.5, 4], phaseSd: [1.4, 1.2, 1], delayMean: 14,
+      cycleNorm: 20, oeePlan: 0.55,
+      norms: { cyc: [16, 32], trip: [2, 6] },
+      toTruck: 'В самосвал', other: 'В отвал', empty: 'Пустой ковш', emptyPl: 'Пустые ковши',
+      otherProb: 0.09, emptyProb: 0.04, fill: [0.78, 1.05],
+      waits: [[0.03, 8, 18], [0.15, 1.5, 4], [0.82, 0.1, 0.6]],
+      idleProb: 0.02, position: [15, 35], depart: [8, 18],
+      shifts: [{ name: 'Смена 1', from: 8 * H, to: 20 * H }, { name: 'Смена 2', from: 20 * H, to: 32 * H }],
+      breaks: [
+        { name: 'Обед', from: 13 * H, to: 13 * H + 40 * 60 },
+        { name: 'Пересменка', from: 20 * H, to: 20 * H + 30 * 60 },
+        { name: 'Обед', from: 25 * H, to: 25 * H + 40 * 60 },
+        { name: 'Тех. перерыв', from: 28 * H, to: 28 * H + 20 * 60 }
+      ],
+      gps: true, routeKm: 2.6, geo: [42.4712, 69.8924],
+      ai: { unit: 'Полный ковш', empty: 'Пустой ковш', other: 'Ковш в отвал', truck: 'Самосвал', carrier: 'Экскаватор' }
+    }
+  };
+
+  const IDLE_REASONS = ['Не указана', 'Нет машины', 'Перерыв вне графика', 'Поломка техники', 'Нет продукции или материала', 'Оформление документов', 'Перестановка техники', 'Другое'];
+
+  function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return (h % 2147483646) + 1; }
+  function makeR(seed) {
+    let s = seed % 2147483647; if (s <= 0) s += 2147483646;
+    const u = () => (s = s * 16807 % 2147483647) / 2147483647;
+    return {
+      u, between: (a, b) => a + (b - a) * u(), int: (a, b) => Math.floor(a + (b - a + 1) * u()),
+      norm: (m, sd) => { let a = 0; while (a === 0) a = u(); return m + sd * Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * u()); },
+      exp: m => -m * Math.log(1 - u() * 0.999), chance: p => u() < p
+    };
+  }
+
+  function planFor(site, point, truck, R) {
+    if (site.kind === 'items') return R.int(truck.plan[0], truck.plan[1]);
+    return Math.max(3, Math.round(truck.cap / point.per));
+  }
+
+  const cache = new Map();
+  function genDay(site, point, date) {
+    const key = site.id + '|' + point.id + '|' + date;
+    if (cache.has(key)) return cache.get(key);
+    const R = makeR(hashStr(key));
+    const dayStart = site.shifts[0].from, dayEnd = site.shifts[site.shifts.length - 1].to;
+    const pf = 0.94 + R.u() * 0.14;
+    const cycles = [], trips = [], waits = [], idles = [], offline = [], moves = [];
+    const inBreak = x => site.breaks.find(b => x >= b.from && x < b.to);
+    let t = dayStart + R.int(4, 18) * 60;
+    waits.push({ from: dayStart, to: t });
+    let no = 0, fi = R.int(0, site.fleet.length - 1), inv = 4400 + R.int(0, 400), guard = 0;
+    while (t < dayEnd - 240 && guard++ < 5000) {
+      const b = inBreak(t); if (b) { t = b.to; continue; }
+      let w; const roll = R.u(); let acc = 0;
+      for (const [p, a, z] of site.waits) { acc += p; if (roll <= acc) { w = R.between(a, z) * 60; break; } }
+      if (w == null) w = 60;
+      let we = Math.min(t + w, dayEnd);
+      const nb = site.breaks.find(x => x.from > t && x.from < we);
+      if (nb) we = nb.from;
+      if (R.chance(0.012) && we - t > 300) {
+        const off = Math.min(we - t, R.between(8, 22) * 60);
+        offline.push({ from: t, to: t + off });
+        if (we - (t + off) > 20) waits.push({ from: t + off, to: we });
+      } else if (we - t > 15) waits.push({ from: t, to: we });
+      t = we;
+      if (nb) { t = nb.to; continue; }
+      if (t >= dayEnd - 240) break;
+      if (R.chance(site.idleProb)) {
+        const ie = Math.min(t + R.between(6, 28) * 60, dayEnd);
+        const nb2 = site.breaks.find(x => x.from > t && x.from < ie);
+        const end = nb2 ? nb2.from : ie;
+        idles.push({ id: point.id + '-i' + idles.length, from: t, to: end, point: point.id });
+        t = end; continue;
+      }
+      const truck = site.fleet[fi % site.fleet.length]; fi += R.chance(0.3) ? 2 : 1;
+      const plan = planFor(site, point, truck, R);
+      if (t + plan * site.cycleNorm * 1.3 + site.position[1] > dayEnd) break;
+      let fact = plan; const r = R.u();
+      if (site.kind === 'items') { if (r < 0.07) fact = plan - R.int(1, 2); else if (r < 0.13) fact = plan + R.int(1, 3); }
+      else { if (r < 0.2) fact = plan - R.int(1, 2); else if (r < 0.31) fact = plan + 1; }
+      fact = Math.max(1, fact);
+      const id = point.id + '-' + (++no);
+      const arrive = t;
+      t += R.between(site.position[0], site.position[1]);
+      const loadStart = t; let loaded = 0, other = 0, empty = 0, fillSum = 0;
+      moves.push({ from: arrive, to: t });
+      let g2 = 0;
+      while (loaded < fact && g2++ < fact * 4 + 60) {
+        const bb = inBreak(t); if (bb) t = bb.to;
+        const type = R.chance(site.emptyProb) ? 'empty' : R.chance(site.otherProb) ? 'other' : 'truck';
+        const ph = site.phaseMean.map((m, i) => Math.max(m * 0.45, R.norm(m * pf, site.phaseSd[i])));
+        const dl = R.chance(0.62) ? R.exp(site.delayMean) : R.between(0, 2.5);
+        const fill = site.fill ? R.between(site.fill[0], site.fill[1]) : 1;
+        cycles.push({ t0: t, ph, dl, d: ph[0] + ph[1] + ph[2] + dl, type, fill: type === 'empty' ? 0 : fill, trip: id, point: point.id, conf: 0.82 + R.u() * 0.17 });
+        t += ph[0] + ph[1] + ph[2] + dl;
+        if (type === 'truck') { loaded++; fillSum += fill; } else if (type === 'other') other++; else empty++;
+      }
+      const end = t + R.between(site.depart[0], site.depart[1]);
+      moves.push({ from: t, to: end });
+      const expMass = loaded * point.mass;
+      trips.push({
+        id, no, invoice: site.kind === 'items' ? String(inv + no) : null, plate: truck.plate, model: truck.model,
+        arrive, loadStart, loadEnd: t, end, plan, fact: loaded, other, empty, fillSum, point: point.id,
+        scale: +(expMass * (site.kind === 'items' ? R.between(0.985, 1.02) : R.between(0.95, 1.05)) * (R.chance(0.04) ? 1.08 : 1)).toFixed(2),
+        manual: false
+      });
+      t = end;
+    }
+    if (t < dayEnd - 30) waits.push({ from: t, to: dayEnd });
+    const day = { site: site.id, point: point.id, date, cycles, trips, waits, idles, offline, moves, dayStart, dayEnd };
+    cache.set(key, day);
+    return day;
+  }
+
+  /* правки диспетчера: удаление, объединение, ручные заезды */
+  function applyEdits(day, ed) {
+    if (!ed) return day.trips.slice();
+    let list = day.trips.filter(tr => !ed.del.has(tr.id));
+    for (const [a, b] of ed.merge) {
+      const ia = list.findIndex(x => x.id === a), ib = list.findIndex(x => x.id === b);
+      if (ia < 0 || ib < 0) continue;
+      const A = list[ia], B = list[ib];
+      const m = Object.assign({}, A, {
+        id: A.id + '+' + B.id, arrive: Math.min(A.arrive, B.arrive), loadStart: Math.min(A.loadStart, B.loadStart),
+        loadEnd: Math.max(A.loadEnd, B.loadEnd), end: Math.max(A.end, B.end), fact: A.fact + B.fact, other: A.other + B.other,
+        empty: A.empty + B.empty, fillSum: A.fillSum + B.fillSum, scale: +(A.scale + B.scale).toFixed(2), plan: Math.max(A.plan, B.plan), merged: true
+      });
+      list = list.filter(x => x !== A && x !== B); list.push(m);
+    }
+    for (const mt of ed.manual) list.push(mt);
+    return list.sort((x, y) => x.arrive - y.arrive);
+  }
+
+  function overlap(a0, a1, b0, b1) { return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0)); }
+  function sumOverlap(list, w0, w1) { let s = 0; for (const x of list) s += overlap(x.from, x.to, w0, w1); return s; }
+
+  function windowOf(site, shift) {
+    if (shift === 'all' || shift == null) return [site.shifts[0].from, site.shifts[site.shifts.length - 1].to];
+    const s = site.shifts[+shift] || site.shifts[0]; return [s.from, s.to];
+  }
+
+  function tripStatus(site, tr) {
+    const d = tr.fact - tr.plan;
+    if (site.kind === 'items') return d === 0 ? 'ok' : d > 0 ? 'over' : 'under';
+    return d === 0 ? 'ok' : d < 0 ? 'under' : 'over';
+  }
+
+  /* сводка по набору дней (точек) в окне времени */
+  function metrics(site, days, w, opts) {
+    const o = Object.assign({ method: 'nominal', cycleNorm: site.cycleNorm, oeePlan: site.oeePlan, price: site.price, norms: site.norms, edits: null }, opts || {});
+    const [w0, w1] = w; const pts = days.length;
+    const M = { planned: 0, work: 0, emptySec: 0, wait: 0, idle: 0, off: 0, move: 0, brk: 0, cyc: 0, cTruck: 0, cOther: 0, cEmpty: 0, units: 0, vol: 0, volOther: 0, mass: 0, trips: [], loadSec: 0, ph: [0, 0, 0], dl: 0 };
+    for (const day of days) {
+      const point = site.points.find(p => p.id === day.point);
+      const brk = site.breaks.reduce((s, b) => s + overlap(b.from, b.to, w0, w1), 0);
+      M.brk += brk; M.planned += (w1 - w0) - brk;
+      M.wait += sumOverlap(day.waits, w0, w1); M.idle += sumOverlap(day.idles, w0, w1); M.off += sumOverlap(day.offline, w0, w1); M.move += sumOverlap(day.moves, w0, w1);
+      for (const c of day.cycles) {
+        if (c.t0 < w0 || c.t0 >= w1) continue;
+        M.cyc++; M.work += c.d; M.ph[0] += c.ph[0]; M.ph[1] += c.ph[1]; M.ph[2] += c.ph[2]; M.dl += c.dl;
+        if (c.type === 'truck') { M.cTruck++; M.vol += o.method === 'fill' ? c.fill * point.per : point.per; }
+        else if (c.type === 'other') { M.cOther++; M.volOther += o.method === 'fill' ? c.fill * point.per : point.per; }
+        else { M.cEmpty++; M.emptySec += c.d; }
+      }
+      const ed = o.edits ? o.edits(day) : null;
+      for (const tr of applyEdits(day, ed)) {
+        if (tr.arrive < w0 || tr.arrive >= w1) continue;
+        M.trips.push(Object.assign({ status: tripStatus(site, tr), pointName: point.short, per: point.per, massPer: point.mass }, tr));
+      }
+    }
+    M.units = M.cTruck;
+    if (o.method === 'scale') {
+      M.mass = M.trips.reduce((s, t) => s + t.scale, 0);
+      M.vol = site.density ? M.mass / site.density : M.trips.reduce((s, t) => s + t.fact * t.per, 0);
+    } else {
+      M.mass = site.density ? M.vol * site.density : M.trips.reduce((s, t) => s + t.fact * t.massPer, 0);
+    }
+    M.points = pts;
+    M.tripsN = M.trips.length;
+    M.loadSec = M.tripsN ? M.trips.reduce((s, t) => s + (t.loadEnd - t.arrive), 0) / M.tripsN : 0;
+    M.useful = M.work - M.emptySec;
+    M.usefulShare = M.planned ? M.useful / M.planned : 0;
+    M.A = M.planned ? M.work / M.planned : 0;
+    M.P = M.work ? o.cycleNorm * M.cyc / M.work : 0;
+    M.Q = M.cyc ? M.cTruck / M.cyc : 0;
+    M.oee = M.planned ? o.cycleNorm * M.cTruck / M.planned : 0;
+    M.oeePlan = o.oeePlan;
+    const n = M.cyc || 1;
+    M.phAvg = M.ph.map(x => x / n); M.dlAvg = M.dl / n; M.cycAvg = M.cyc ? M.work / M.cyc : 0;
+    M.gpsKm = site.gps ? M.tripsN * site.routeKm : 0;
+    // расхождения
+    let over = 0, under = 0, nDiff = 0, scaleFlags = 0;
+    for (const t of M.trips) {
+      const d = t.fact - t.plan; if (d) nDiff++;
+      if (d > 0) over += d; else under -= d;
+      const exp = t.fact * t.massPer; if (exp && Math.abs(t.scale - exp) / exp > 0.03) scaleFlags++;
+    }
+    M.over = over; M.under = under; M.nDiff = nDiff; M.scaleFlags = scaleFlags;
+    M.nUnder = M.trips.filter(t => t.status === 'under').length;
+    M.nOver = M.trips.filter(t => t.status === 'over').length;
+    if (site.kind === 'items') { M.moneyOver = over * o.price; M.moneyUnder = under * o.price; }
+    else { const per = days.length ? site.points.find(p => p.id === days[0].point).per : 2; M.lostVol = M.trips.reduce((s, t) => s + Math.max(0, t.plan - t.fact) * t.per, 0); M.moneyUnder = M.lostVol * o.price; M.moneyOver = 0; void per; }
+    // аномалии
+    const an = [];
+    for (const t of M.trips) {
+      const cycN = t.fact + t.other + t.empty;
+      const avgC = cycN ? (t.loadEnd - t.loadStart) / cycN : 0; t.avgCyc = avgC; t.dur = (t.loadEnd - t.arrive) / 60;
+      if (avgC > o.norms.cyc[1] || avgC < o.norms.cyc[0]) an.push({ time: t.arrive, kind: 'cyc', trip: t, text: 'Средний цикл ' + Math.round(avgC) + ' с', point: t.point });
+      else if (t.dur > o.norms.trip[1] || t.dur < o.norms.trip[0]) an.push({ time: t.arrive, kind: 'trip', trip: t, text: 'Погрузка ' + fmtDur(t.dur * 60), point: t.point });
+      if (t.fact !== t.plan && (site.kind === 'items' || Math.abs(t.fact - t.plan) >= 2)) an.push({ time: t.end, kind: 'diff', trip: t, text: (t.fact > t.plan ? '+' : '') + (t.fact - t.plan) + ' ' + plural(Math.abs(t.fact - t.plan), site.unit) + ' к ' + (site.kind === 'items' ? 'накладной' : 'норме'), point: t.point });
+    }
+    for (const day of days) {
+      let run = 0, runStart = 0;
+      for (const c of day.cycles) {
+        if (c.t0 < w0 || c.t0 >= w1) continue;
+        if (c.type === 'empty') { if (!run) runStart = c.t0; run++; if (run === 2) an.push({ time: runStart, kind: 'empty', text: site.empty + ' — 2 подряд', point: day.point }); }
+        else run = 0;
+      }
+      for (const i of day.idles) if (i.from >= w0 && i.from < w1) an.push({ time: i.from, kind: 'idle', text: 'Простой ' + fmtDur(i.to - i.from), point: day.point, idle: i });
+      for (const f of day.offline) if (f.from >= w0 && f.from < w1) an.push({ time: f.from, kind: 'off', text: 'Камера без связи ' + fmtDur(f.to - f.from), point: day.point });
+    }
+    M.anomalies = an.sort((a, b) => a.time - b.time);
+    return M;
+  }
+
+  /* почасовые ряды */
+  function hourly(site, days, w, opts) {
+    const o = Object.assign({ method: 'nominal', cycleNorm: site.cycleNorm, oeePlan: site.oeePlan, edits: null }, opts || {});
+    const h0 = Math.floor(w[0] / H), h1 = Math.ceil(w[1] / H), rows = [];
+    for (let h = h0; h < h1; h++) {
+      const a = h * H, b = a + H;
+      const brk = site.breaks.find(x => overlap(x.from, x.to, a, b) >= 1200);
+      const brkSec = site.breaks.reduce((s, x) => s + overlap(x.from, x.to, a, b), 0);
+      const r = { h, label: String(h % 24).padStart(2, '0') + ':00', vol: 0, volOther: 0, trucks: 0, cyc: 0, ph: [0, 0, 0], dl: 0, unitsSum: 0, planSum: 0, tripN: 0, brk: brk ? brk.name : null, norm: 0 };
+      for (const day of days) {
+        const point = site.points.find(p => p.id === day.point);
+        r.norm += o.oeePlan * (H - brkSec) / o.cycleNorm * point.per;
+        for (const c of day.cycles) {
+          if (c.t0 < a || c.t0 >= b) continue;
+          r.cyc++; r.ph[0] += c.ph[0]; r.ph[1] += c.ph[1]; r.ph[2] += c.ph[2]; r.dl += c.dl;
+          const v = o.method === 'fill' ? c.fill * point.per : point.per;
+          if (c.type === 'truck') r.vol += v; else if (c.type === 'other') r.volOther += v;
+        }
+        const ed = o.edits ? o.edits(day) : null;
+        for (const t of applyEdits(day, ed)) if (t.end >= a && t.end < b) { r.trucks++; r.unitsSum += t.fact; r.planSum += t.plan; r.tripN++; }
+      }
+      const n = r.cyc || 1; r.phAvg = r.ph.map(x => x / n); r.dlAvg = r.dl / n;
+      r.unitsAvg = r.tripN ? r.unitsSum / r.tripN : null; r.planAvg = r.tripN ? r.planSum / r.tripN : null;
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  /* формат */
+  function plural(n, f) { n = Math.abs(Math.round(n)); const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? f[0] : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? f[1] : f[2]; }
+  function fmtT(s) { s = ((Math.round(s) % 86400) + 86400) % 86400; return String(Math.floor(s / H)).padStart(2, '0') + ':' + String(Math.floor(s % H / 60)).padStart(2, '0'); }
+  function fmtTS(s) { s = ((Math.round(s) % 86400) + 86400) % 86400; return fmtT(s) + ':' + String(s % 60).padStart(2, '0'); }
+  function fmtMS(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / H), m = Math.floor(s % H / 60), x = s % 60; return (h ? String(h).padStart(2, '0') + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); }
+  function fmtDur(s) { s = Math.round(s); if (s < 60) return s + ' с'; const h = Math.floor(s / H), m = Math.round(s % H / 60); if (!h) return m + ' мин'; return h + ' ч' + (m ? ' ' + m + ' мин' : ''); }
+  function num(x, d) { return (x == null || isNaN(x)) ? '—' : Number(x).toLocaleString('ru-RU', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+  function money(x) { if (x >= 1e6) return num(x / 1e6, 1) + ' млн ₸'; return num(x) + ' ₸'; }
+
+  G.QT = { SITES, IDLE_REASONS, genDay, applyEdits, metrics, hourly, windowOf, tripStatus, makeR, hashStr, overlap, plural, fmtT, fmtTS, fmtMS, fmtDur, num, money, H };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* SVG-графики: столбцы с накоплением, линии, точки с нормой */
+(function (G) {
+  'use strict';
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (v, d) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: d == null ? 0 : d });
+  let tipEl = null;
+  function tip(html, ev) {
+    if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'tip'; document.body.appendChild(tipEl); }
+    tipEl.innerHTML = html; tipEl.style.display = 'block';
+    const r = tipEl.getBoundingClientRect(); let x = ev.clientX + 14, y = ev.clientY + 14;
+    if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+    if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+    tipEl.style.left = Math.max(8, x) + 'px'; tipEl.style.top = Math.max(8, y) + 'px';
+  }
+  function hide() { if (tipEl) tipEl.style.display = 'none'; }
+  const ros = [];
+  function release() { while (ros.length) ros.pop().disconnect(); hide(); }
+  const DEFS = '<defs><pattern id="hp" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="transparent"/><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--ghost);stroke-width:2"/></pattern></defs>';
+  function mount(el, draw, hover, click) {
+    el.innerHTML = '<svg></svg>'; const s = el.firstChild; const ctx = {};
+    const run = () => { const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return; s.setAttribute('viewBox', '0 0 ' + W + ' ' + H); s.innerHTML = DEFS + draw(W, H, ctx); };
+    const ro = new ResizeObserver(run); ro.observe(el); ros.push(ro); run();
+    if (hover) {
+      s.addEventListener('pointermove', e => { const r = s.getBoundingClientRect(); const h = hover(e.clientX - r.left, e.clientY - r.top, ctx); if (h) tip(h, e); else hide(); });
+      s.addEventListener('pointerleave', hide);
+    }
+    if (click) s.addEventListener('click', e => { const r = s.getBoundingClientRect(); click(e.clientX - r.left, e.clientY - r.top, ctx); });
+    return s;
+  }
+  function nice(max, n) {
+    if (!(max > 0)) return { step: 1, top: 1 };
+    const raw = max / (n || 4), p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+    return { step, top: Math.ceil(max / step - 1e-9) * step };
+  }
+  function topBar(x, y, w, h, r) { r = Math.min(r, w / 2, h); if (h <= 0) return ''; return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z'; }
+  function yAxis(m, W, y, top, step, unit) {
+    let g = '';
+    for (let v = 0; v <= top + 1e-9; v += step) g += '<line class="gl" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (m.l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + fmt(v, step < 1 ? 1 : 0) + '</text>';
+    if (unit) g += '<text x="' + (m.l - 6) + '" y="' + (m.t - 8) + '" text-anchor="end">' + esc(unit) + '</text>';
+    return g;
+  }
+  function xLabels(cats, m, W, H, x, bw) {
+    const iw = W - m.l - m.r, every = Math.max(1, Math.ceil(cats.length / (iw / (W < 520 ? 52 : 46))));
+    return cats.map((c, i) => i % every ? '' : '<text x="' + (x(i) + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(c) + '</text>').join('');
+  }
+
+  /* столбцы с накоплением: o = {cats, series:[{name,color,values,ghost}], top, hatch, ref:{v,label}, unit, tip(i)} */
+  function bars(el, o) {
+    return mount(el, (W, H, ctx) => {
+      const m = { l: 48, r: 14, t: 26, b: 28 }, n = o.cats.length, iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const tot = o.cats.map((_, i) => o.series.reduce((s, se) => s + (se.values[i] || 0), 0));
+      const { step, top } = nice(Math.max(1, ...tot, o.ref ? o.ref.v : 0) * 1.12, 4);
+      const y = v => m.t + ih - v / top * ih, bw = iw / n, gap = Math.max(1, Math.min(8, bw * 0.28)), x = i => m.l + i * bw;
+      let g = yAxis(m, W, y, top, step, o.unit);
+      o.cats.forEach((c, i) => { if (o.hatch && o.hatch[i]) { g += '<rect x="' + (x(i) + 1) + '" y="' + m.t + '" width="' + Math.max(1, bw - 2) + '" height="' + ih + '" fill="url(#hp)" opacity=".55"/>'; if (bw > 13) g += '<text transform="translate(' + (x(i) + bw / 2 + 4) + ',' + (m.t + 4) + ') rotate(90)" class="halo">' + esc(o.hatch[i]) + '</text>'; } });
+      o.cats.forEach((c, i) => {
+        let acc = 0; const w = Math.max(1, bw - gap), xx = x(i) + gap / 2; const segs = o.series.filter(se => (se.values[i] || 0) > 0);
+        segs.forEach((se, k) => {
+          const v = se.values[i], y1 = y(acc), y2 = y(acc + v), h = Math.max(0.5, y1 - y2 - (k > 0 ? 2 : 0));
+          const st = se.ghost ? 'fill:url(#hp);stroke:var(--ghost)' : 'fill:' + se.color;
+          g += k === segs.length - 1 ? '<path d="' + topBar(xx, y2, w, h, 4) + '" style="' + st + '"/>' : '<rect x="' + xx + '" y="' + y2 + '" width="' + w + '" height="' + h + '" style="' + st + '"/>';
+          acc += v;
+        });
+        if (o.top && o.top[i] != null && bw > 18) g += '<text x="' + (xx + w / 2) + '" y="' + (y(acc) - 6) + '" text-anchor="middle" class="lab halo">' + esc(o.top[i]) + '</text>';
+      });
+      if (o.ref) { const yy = y(o.ref.v); g += '<line class="ref" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + yy + '" y2="' + yy + '"/><text x="' + (W - m.r) + '" y="' + (yy - 6) + '" text-anchor="end" class="halo">' + esc(o.ref.label) + '</text>'; }
+      g += '<line class="ax" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>' + xLabels(o.cats, m, W, H, x, bw);
+      Object.assign(ctx, { m, bw, n });
+      return g;
+    }, (px, py, ctx) => { const i = Math.floor((px - ctx.m.l) / ctx.bw); return i >= 0 && i < ctx.n && o.tip ? o.tip(i) : null; });
+  }
+
+  /* линии: o = {cats, series:[{name,color,values,area,dash}], ref, unit, tip(i)} */
+  function lines(el, o) {
+    return mount(el, (W, H, ctx) => {
+      const m = { l: 48, r: W < 520 ? 14 : 92, t: 26, b: 28 }, n = o.cats.length, iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const all = o.series.flatMap(s => s.values.filter(v => v != null));
+      const { step, top } = nice(Math.max(1, ...all, o.ref ? o.ref.v : 0) * 1.1, 4);
+      const y = v => m.t + ih - v / top * ih, bw = iw / n, x = i => m.l + i * bw;
+      let g = yAxis(m, W, y, top, step, o.unit);
+      if (o.ref) { const yy = y(o.ref.v); g += '<line class="ref" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + yy + '" y2="' + yy + '"/><text x="' + (m.l + 4) + '" y="' + (yy - 6) + '" class="halo">' + esc(o.ref.label) + '</text>'; }
+      o.series.forEach(se => {
+        let d = '', a = '', pen = false, lastI = -1, firstI = -1;
+        se.values.forEach((v, i) => { if (v == null) { pen = false; return; } const px = x(i) + bw / 2, py = y(v); d += (pen ? 'L' : 'M') + px + ',' + py; pen = true; if (firstI < 0) firstI = i; lastI = i; });
+        if (se.area && firstI >= 0) { a = d + 'L' + (x(lastI) + bw / 2) + ',' + y(0) + 'L' + (x(firstI) + bw / 2) + ',' + y(0) + 'Z'; g += '<path d="' + a + '" style="fill:' + se.color + ';opacity:.13"/>'; }
+        g += '<path d="' + d + '" style="fill:none;stroke:' + se.color + ';stroke-width:2' + (se.dash ? ';stroke-dasharray:5 4' : '') + '"/>';
+        if (n <= 36) se.values.forEach((v, i) => { if (v != null) g += '<circle cx="' + (x(i) + bw / 2) + '" cy="' + y(v) + '" r="3.5" style="fill:' + se.color + ';stroke:var(--panel);stroke-width:2"/>'; });
+        if (lastI >= 0 && W >= 520) g += '<text x="' + (x(lastI) + bw / 2 + 8) + '" y="' + (y(se.values[lastI]) + 4) + '" class="lab halo">' + esc(se.name) + '</text>';
+      });
+      g += '<line class="ax" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>' + xLabels(o.cats, m, W, H, x, bw);
+      Object.assign(ctx, { m, bw, n, y, top, H });
+      return g;
+    }, (px, py, ctx) => { const i = Math.floor((px - ctx.m.l) / ctx.bw); return i >= 0 && i < ctx.n && o.tip ? o.tip(i) : null; });
+  }
+
+  /* точки по рейсам с коридором нормы: o = {items:[{v, flag}], band:[lo,hi], unit, tip(i), click(i)} */
+  function dots(el, o) {
+    return mount(el, (W, H, ctx) => {
+      const m = { l: 48, r: 14, t: 22, b: 24 }, n = o.items.length, iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const { step, top } = nice(Math.max(1, o.band[1], ...o.items.map(i => i.v)) * 1.08, 4);
+      const y = v => m.t + ih - Math.min(v, top) / top * ih, bw = iw / Math.max(1, n), x = i => m.l + i * bw + bw / 2;
+      let g = '<rect class="band-n" x="' + m.l + '" width="' + iw + '" y="' + y(o.band[1]) + '" height="' + (y(o.band[0]) - y(o.band[1])) + '"/>' + yAxis(m, W, y, top, step, o.unit);
+      g += '<text x="' + (W - m.r) + '" y="' + (y(o.band[1]) - 5) + '" text-anchor="end" class="halo">норма ' + fmt(o.band[0]) + '–' + fmt(o.band[1]) + '</text>';
+      const r = n > 200 ? 2.5 : n > 80 ? 3.5 : 4.5;
+      o.items.forEach((it, i) => { g += '<circle cx="' + x(i) + '" cy="' + y(it.v) + '" r="' + (it.flag ? r + 1 : r) + '" style="fill:' + (it.flag ? 'var(--acc)' : 'var(--s1)') + ';stroke:var(--panel);stroke-width:1.5"/>'; });
+      g += '<line class="ax" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+      const every = Math.max(1, Math.ceil(n / (iw / 56)));
+      o.items.forEach((it, i) => { if (!(i % every) && it.label) g += '<text x="' + x(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(it.label) + '</text>'; });
+      Object.assign(ctx, { m, bw, n });
+      return g;
+    }, (px, py, ctx) => { const i = Math.floor((px - ctx.m.l) / ctx.bw); return i >= 0 && i < ctx.n ? o.tip(i) : null; },
+    (px, py, ctx) => { const i = Math.floor((px - ctx.m.l) / ctx.bw); if (i >= 0 && i < ctx.n && o.click) o.click(i); });
+  }
+
+  G.QTC = { bars, lines, dots, release, tip, hide, esc, fmt };
+})(window);
+
+</script>
+<script>
+/* Камера (демо-сцена по данным смены), лента смены на canvas, схема маршрута */
+(function (G) {
+  'use strict';
+  const Q = G.QT;
+
+  function findCycle(day, t) {
+    const c = day.cycles; let lo = 0, hi = c.length - 1, a = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (c[mid].t0 <= t) { a = mid; lo = mid + 1; } else hi = mid - 1; }
+    if (a < 0) return { c: null, i: -1 };
+    return { c: t < c[a].t0 + c[a].d ? c[a] : null, i: a };
+  }
+  function stateAt(site, day, trips, t) {
+    const fc = findCycle(day, t); let phase = -1, prog = 0;
+    if (fc.c) { let e = t - fc.c.t0; const seg = [fc.c.ph[0], fc.c.ph[1], fc.c.ph[2], fc.c.dl]; for (let k = 0; k < 4; k++) { if (e < seg[k] || k === 3) { phase = k; prog = seg[k] ? Math.min(1, Math.max(0, e / seg[k])) : 1; break; } e -= seg[k]; } }
+    const trip = trips.find(x => t >= x.arrive && t < x.end) || null;
+    let loaded = 0;
+    if (trip) for (let j = fc.i; j >= 0; j--) { const c = day.cycles[j]; if (c.t0 < trip.loadStart) break; if (c.type === 'truck' && c.t0 + c.ph[0] + c.ph[1] + c.ph[2] <= t) loaded++; }
+    if (trip && t >= trip.loadEnd) loaded = trip.fact;
+    const idle = day.idles.find(i => t >= i.from && t < i.to), off = day.offline.find(i => t >= i.from && t < i.to), brk = site.breaks.find(b => t >= b.from && t < b.to);
+    const last = trips.filter(x => x.end <= t).pop() || null;
+    return { cyc: fc.c, phase, prog, trip, loaded, idle, off, brk, last };
+  }
+
+  const ease = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  const lerp = (a, b, p) => a + (b - a) * p;
+  function bez(p0, p1, p2, s) { return [lerp(lerp(p0[0], p1[0], s), lerp(p1[0], p2[0], s), s), lerp(lerp(p0[1], p1[1], s), lerp(p1[1], p2[1], s), s)]; }
+
+  function box(x, a, b, w, h, col, label) {
+    x.strokeStyle = col; x.lineWidth = 3; x.strokeRect(a, b, w, h);
+    x.font = '600 22px "Red Hat Text",sans-serif'; const tw = x.measureText(label).width + 14;
+    const ly = b - 30 < 4 ? b + 2 : b - 30; x.fillStyle = col; x.fillRect(a - 1.5, ly, tw, 28); x.fillStyle = '#fff'; x.fillText(label, a + 6, ly + 20);
+  }
+  function roll(x, cx, cy, r) { x.fillStyle = '#7b3f2a'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.strokeStyle = '#c98a5f'; x.lineWidth = 2; for (let k = 1; k <= 3; k++) { x.beginPath(); x.arc(cx, cy, r * k / 4, 0, 7); x.stroke(); } }
+
+  function drawFactory(x, site, S, t, o) {
+    x.fillStyle = '#3a4150'; x.fillRect(0, 0, 1600, 900);
+    const g = x.createLinearGradient(0, 0, 0, 720); g.addColorStop(0, '#2a303c'); g.addColorStop(1, '#4b5263'); x.fillStyle = g; x.fillRect(0, 0, 1600, 720);
+    x.fillStyle = '#5b6170'; x.fillRect(0, 720, 1600, 180);
+    for (let i = 0; i < 9; i++) { x.fillStyle = 'rgba(255,255,255,.05)'; x.fillRect(i * 190, 0, 6, 720); }
+    x.fillStyle = '#6b4a2b'; x.fillRect(40, 300, 330, 14); x.fillRect(40, 500, 330, 14); x.fillRect(40, 700, 330, 14); x.fillRect(40, 300, 12, 420); x.fillRect(358, 300, 12, 420);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) roll(x, 90 + c * 78, 270 + r * 200, 34);
+    // машина
+    let dx = 2000;
+    if (S.trip) { const tr = S.trip; if (t < tr.loadStart) dx = 700 * (1 - ease((t - tr.arrive) / Math.max(1, tr.loadStart - tr.arrive))); else if (t > tr.loadEnd) dx = 700 * ease((t - tr.loadEnd) / Math.max(1, tr.end - tr.loadEnd)); else dx = 0; }
+    if (dx < 1600) {
+      x.save(); x.translate(dx, 0);
+      x.fillStyle = '#d7dbe3'; x.fillRect(930, 250, 600, 360); x.fillStyle = '#20242c'; x.fillRect(944, 266, 572, 328);
+      const n = Math.min(S.loaded, 60); for (let k = 0; k < n; k++) roll(x, 1490 - (k % 15) * 37, 570 - Math.floor(k / 15) * 74, 30);
+      x.fillStyle = '#2b2f37'; x.fillRect(930, 610, 640, 40); x.fillStyle = '#111'; for (const wx of [1010, 1110, 1430, 1520]) { x.beginPath(); x.arc(wx, 668, 50, 0, 7); x.fill(); }
+      x.fillStyle = '#fff'; x.fillRect(944, 618, 120, 30); x.fillStyle = '#111'; x.font = '700 20px sans-serif'; x.fillText((S.trip || S.last || {}).plate || '', 950, 641);
+      x.restore();
+    }
+    // арка QAZTRACKER
+    x.fillStyle = '#c9ced8'; x.fillRect(760, 180, 22, 540); x.fillRect(890, 180, 22, 540); x.fillRect(740, 164, 192, 26);
+    x.fillStyle = '#0b1f4b'; x.fillRect(790, 190, 30, 22); x.fillRect(852, 190, 30, 22);
+    // погрузчик
+    const c = S.cyc; let fx = 440, carry = false, ry = 560;
+    if (c && !S.idle) {
+      const p = ease(S.prog), back = c.type === 'other';
+      const A = back ? 860 : 430, B = back ? 430 : 860;
+      if (S.phase === 0) { fx = A; carry = c.type !== 'empty' && S.prog > .35; ry = lerp(600, 560, p); }
+      else if (S.phase === 1) { fx = lerp(A, B, p); carry = c.type !== 'empty'; }
+      else if (S.phase === 2) { fx = B + (back ? -30 : 40) * Math.sin(p * Math.PI); carry = c.type !== 'empty' && S.prog < .7; }
+      else { fx = lerp(B, A, p); }
+      if (S.phase === 1 && !back && c.type !== 'empty' && Math.abs(fx - 836) < 60) { x.fillStyle = 'rgba(80,200,255,.22)'; x.fillRect(782, 200, 108, 520); }
+    }
+    x.fillStyle = '#f2b705'; x.fillRect(fx - 90, 580, 150, 90); x.fillStyle = '#1b1f27'; x.fillRect(fx - 60, 520, 70, 64); x.fillStyle = '#f2b705'; x.fillRect(fx + 60, 470, 14, 200); x.fillRect(fx + 74, 650, 60, 10);
+    x.fillStyle = '#111'; x.beginPath(); x.arc(fx - 50, 680, 30, 0, 7); x.arc(fx + 40, 680, 30, 0, 7); x.fill();
+    if (carry) roll(x, fx + 110, ry + 50, 40);
+    if (o.ai) {
+      if (S.trip && dx < 400) box(x, 930 + dx, 250, 600, 400, '#1e88e5', site.ai.truck + ' ' + Math.round(96 + (S.trip.no % 4)) + '%');
+      if (S.trip && dx < 400) box(x, 940 + dx, 614, 128, 38, '#ffffff', S.trip.plate);
+      if (c && !S.idle) {
+        if (carry) box(x, fx + 64, ry + 4, 92, 92, c.type === 'other' ? '#f47230' : '#18b46b', (c.type === 'other' ? site.ai.other : site.ai.unit) + ' ' + Math.round(c.conf * 100) + '%');
+        else if (c.type === 'empty' && S.phase <= 2) box(x, fx - 96, 460, 240, 250, '#e0115f', site.ai.empty + ' ' + Math.round(c.conf * 100) + '%');
+      }
+    }
+  }
+
+  function drawQuarry(x, site, S, t, o) {
+    const hh = (t / 3600) % 24, night = hh < 6 || hh >= 19.5;
+    const g = x.createLinearGradient(0, 0, 0, 720); g.addColorStop(0, night ? '#08132b' : '#8fbde4'); g.addColorStop(1, night ? '#1b2a47' : '#e6edf2'); x.fillStyle = g; x.fillRect(0, 0, 1600, 720);
+    x.fillStyle = night ? '#2a2620' : '#b49a74'; x.beginPath(); x.moveTo(0, 330); x.lineTo(500, 300); x.lineTo(1100, 340); x.lineTo(1600, 310); x.lineTo(1600, 720); x.lineTo(0, 720); x.fill();
+    x.fillStyle = night ? '#3b3329' : '#9c7a55'; x.fillRect(0, 720, 1600, 180);
+    x.fillStyle = night ? '#4a3d2e' : '#a8845a'; x.beginPath(); x.moveTo(0, 900); x.lineTo(0, 430); x.lineTo(140, 400); x.lineTo(280, 500); x.lineTo(360, 720); x.lineTo(360, 900); x.fill();
+    // самосвал
+    let dx = 2000; const tr = S.trip;
+    if (tr) { if (t < tr.loadStart) dx = 700 * (1 - ease((t - tr.arrive) / Math.max(1, tr.loadStart - tr.arrive))); else if (t > tr.loadEnd) dx = 700 * ease((t - tr.loadEnd) / Math.max(1, tr.end - tr.loadEnd)); else dx = 0; }
+    if (dx < 1600) {
+      x.save(); x.translate(dx, 0);
+      x.fillStyle = '#c63b2b'; x.beginPath(); x.moveTo(960, 430); x.lineTo(1380, 420); x.lineTo(1370, 590); x.lineTo(990, 590); x.fill();
+      const f = tr ? Math.min(1.1, S.loaded / Math.max(1, tr.plan)) : 0;
+      if (f > 0) { x.fillStyle = '#8a6a48'; x.beginPath(); x.moveTo(985, 580); x.lineTo(985, 580 - 140 * f); x.quadraticCurveTo(1170, 580 - 190 * f, 1360, 580 - 140 * f); x.lineTo(1360, 580); x.fill(); }
+      x.fillStyle = '#e8e8e8'; x.fillRect(1390, 380, 170, 220); x.fillStyle = '#7fb3d9'; x.fillRect(1450, 400, 90, 80);
+      x.fillStyle = '#2b2f37'; x.fillRect(960, 590, 610, 34); x.fillStyle = '#111'; for (const wx of [1040, 1250, 1335, 1500]) { x.beginPath(); x.arc(wx, 668, 52, 0, 7); x.fill(); }
+      x.fillStyle = '#fff'; x.fillRect(966, 598, 120, 26); x.fillStyle = '#111'; x.font = '700 19px sans-serif'; x.fillText((tr || {}).plate || '', 971, 619);
+      x.restore();
+    }
+    // экскаватор
+    x.fillStyle = '#2b2b2b'; x.beginPath(); x.roundRect(400, 650, 330, 70, 34); x.fill();
+    x.fillStyle = '#f2b705'; x.fillRect(430, 540, 270, 112); x.fillStyle = '#333'; x.fillRect(420, 600, 60, 52);
+    const c = S.cyc, P = [600, 560], DIG = [270, 640], UP = [420, 250], DUMP = [1160, 380], SPOIL = [110, 330];
+    let E = [330, 560], ang = 0.2, full = false;
+    if (c && !S.idle) {
+      const p = ease(S.prog), tgt = c.type === 'other' ? SPOIL : DUMP, mid = c.type === 'other' ? [250, 180] : UP;
+      if (S.phase === 0) { E = [lerp(330, DIG[0], p), lerp(560, DIG[1], Math.sin(p * Math.PI) * 0.6 + p * 0.4)]; ang = lerp(0.3, -0.6, p); full = c.type !== 'empty' && p > .6; }
+      else if (S.phase === 1) { E = bez(DIG, mid, tgt, p); ang = -0.6; full = c.type !== 'empty'; }
+      else if (S.phase === 2) { E = tgt; ang = lerp(-0.6, 1.4, p); full = c.type !== 'empty' && p < .5; if (c.type !== 'empty' && p > .25 && p < .9) { x.fillStyle = '#8a6a48'; for (let k = 0; k < 14; k++) { const yy = tgt[1] + 40 + ((k * 37 + p * 300) % 160); x.beginPath(); x.arc(tgt[0] + (k % 5) * 14 - 30, yy, 7, 0, 7); x.fill(); } } }
+      else { E = bez(tgt, UP, [330, 560], p); ang = lerp(1.4, 0.3, p); }
+    }
+    x.fillStyle = '#1d2a38'; x.fillRect(E[0] > 600 ? 600 : 470, 548, 90, 60);
+    const L1 = 360, L2 = 300, dx2 = E[0] - P[0], dy2 = E[1] - P[1], d = Math.min(L1 + L2 - 1, Math.max(70, Math.hypot(dx2, dy2)));
+    const a0 = Math.atan2(dy2, dx2), a1 = Math.acos((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)), side = dx2 >= 0 ? -1 : 1;
+    const El = [P[0] + L1 * Math.cos(a0 + side * a1), P[1] + L1 * Math.sin(a0 + side * a1)], Wr = [P[0] + d * Math.cos(a0), P[1] + d * Math.sin(a0)];
+    x.lineCap = 'round'; x.strokeStyle = '#e0a800'; x.lineWidth = 40; x.beginPath(); x.moveTo(P[0], P[1]); x.lineTo(El[0], El[1]); x.stroke(); x.lineWidth = 28; x.beginPath(); x.moveTo(El[0], El[1]); x.lineTo(Wr[0], Wr[1]); x.stroke();
+    x.save(); x.translate(Wr[0], Wr[1]); x.rotate(ang); x.fillStyle = '#4a4a4a'; x.beginPath(); x.moveTo(-10, -10); x.lineTo(70, -10); x.lineTo(80, 50); x.quadraticCurveTo(30, 80, -10, 50); x.fill();
+    if (full) { x.fillStyle = '#8a6a48'; x.beginPath(); x.ellipse(35, -12, 46, 22, 0, 0, 7); x.fill(); }
+    x.restore();
+    if (o.ai) {
+      if (tr && dx < 400) box(x, 955 + dx, 380, 620, 345, '#1e88e5', site.ai.truck + ' ' + Math.round(95 + (tr.no % 4)) + '%');
+      if (tr && dx < 400) box(x, 962 + dx, 594, 128, 34, '#ffffff', tr.plate);
+      if (c && !S.idle && S.phase <= 2) {
+        const col = c.type === 'empty' ? '#e0115f' : c.type === 'other' ? '#f47230' : '#18b46b';
+        const lab = c.type === 'empty' ? site.ai.empty : c.type === 'other' ? site.ai.other : full ? site.ai.unit : 'Разгрузка в машину';
+        box(x, Wr[0] - 40, Wr[1] - 60, 160, 150, col, lab + ' ' + Math.round(c.conf * 100) + '%');
+      }
+    }
+  }
+
+  function render(cv, site, day, trips, t, o) {
+    const dpr = Math.min(2, G.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const x = cv.getContext('2d'); x.setTransform(cv.width / 1600, 0, 0, cv.height / 900, 0, 0);
+    const S = stateAt(site, day, trips, t);
+    if (S.off) { x.fillStyle = '#16191f'; x.fillRect(0, 0, 1600, 900); for (let k = 0; k < 500; k++) { x.fillStyle = 'rgba(255,255,255,' + (Math.random() * .25) + ')'; x.fillRect(Math.random() * 1600, Math.random() * 900, 4, 4); } x.fillStyle = '#fff'; x.font = '700 54px "Red Hat Display",sans-serif'; x.fillText('Нет сигнала с камеры', 470, 470); }
+    else (site.kind === 'items' ? drawFactory : drawQuarry)(x, site, S, t, o);
+    const vg = x.createRadialGradient(800, 450, 300, 800, 450, 980); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); x.fillStyle = vg; x.fillRect(0, 0, 1600, 900);
+    x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 6; x.font = '600 30px ui-monospace,Menlo,Consolas,monospace';
+    x.fillText(o.date + ' ' + Q.fmtTS(t), 36, 60);
+    if (site.gps) x.fillText('GPS ' + (site.geo[0] + (o.pointIdx || 0) * 0.004).toFixed(5) + ', ' + site.geo[1].toFixed(5), 36, 100);
+    x.textAlign = 'right'; x.fillText(o.cam, 1564, 60); x.textAlign = 'left';
+    if (o.live) { x.fillStyle = (Math.floor(Date.now() / 600) % 2) ? '#ff3b3b' : '#8a1f1f'; x.beginPath(); x.arc(1544, 96, 11, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '700 24px sans-serif'; x.textAlign = 'right'; x.fillText('LIVE', 1522, 105); x.textAlign = 'left'; }
+    x.shadowBlur = 0;
+    const tr = S.trip, msg = S.off ? null : S.brk ? S.brk.name : S.idle ? 'Простой' : !tr ? 'Ожидание машины' : null;
+    x.fillStyle = 'rgba(6,12,28,.78)'; x.fillRect(28, 742, 700, 130);
+    x.fillStyle = '#fff'; x.font = '600 28px "Red Hat Text",sans-serif';
+    if (tr) {
+      x.fillText((site.kind === 'items' ? 'Накладная №' + tr.invoice + ' · ' : '') + tr.model + ' · ' + tr.plate, 48, 784);
+      x.font = '700 38px "Red Hat Display",sans-serif'; x.fillText('Погружено ' + S.loaded + ' из ' + tr.plan + ' ' + Q.plural(tr.plan, site.unit), 48, 832);
+      x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(48, 848, 660, 10); x.fillStyle = S.loaded > tr.plan ? '#ff4f8f' : '#4fc3ff'; x.fillRect(48, 848, 660 * Math.min(1, S.loaded / Math.max(1, tr.plan)), 10);
+    } else if (msg) { x.font = '700 40px "Red Hat Display",sans-serif'; x.fillText(msg, 48, 815); }
+    return S;
+  }
+
+  /* лента смены */
+  function timeline(host, o) {
+    const ROW = 34, TR = 30, AX = 24, GAP = 10;
+    const rows = o.days.length, H = AX + rows * (ROW + TR + GAP) + 4;
+    const span = o.w[1] - o.w[0];
+    host.innerHTML = '<div class="tl"><div class="tl-l"><div style="height:' + AX + 'px"></div>' + o.days.map(d => '<div class="pt" style="height:' + ROW + 'px">' + QTC.esc(o.name(d)) + '</div><div style="height:' + TR + 'px">Машины</div><div style="height:' + GAP + 'px"></div>').join('') + '</div><div class="tl-s"><div class="tl-i"><canvas></canvas></div></div></div>';
+    const sc = host.querySelector('.tl-s'), inner = host.querySelector('.tl-i'), cv = host.querySelector('canvas');
+    const colors = o.colors();
+    let pps = 1;
+    function layout() { const vw = sc.clientWidth || 600; pps = vw / span * Math.pow(2, o.zoom()); inner.style.width = Math.max(vw, span * pps) + 'px'; inner.style.height = H + 'px'; }
+    function draw() {
+      const vw = sc.clientWidth, dpr = Math.min(2, G.devicePixelRatio || 1); if (!vw) return;
+      cv.style.width = vw + 'px'; cv.style.height = H + 'px'; cv.width = vw * dpr; cv.height = H * dpr;
+      const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, vw, H);
+      const off = sc.scrollLeft, t0 = o.w[0] + off / pps, t1 = t0 + vw / pps, X = t => (t - o.w[0]) * pps - off;
+      const stepH = pps * 3600 > 240 ? 900 : pps * 3600 > 110 ? 1800 : pps * 3600 > 50 ? 3600 : 7200;
+      x.font = '13px "Red Hat Text",sans-serif';
+      for (let s = Math.ceil(t0 / stepH) * stepH; s <= t1; s += stepH) { const px = X(s); x.fillStyle = colors.grid; x.fillRect(px, AX, 1, H - AX); x.fillStyle = colors.ink2; x.fillText(Q.fmtT(s), px + 4, 16); }
+      for (const b of o.site.breaks) { if (b.to < t0 || b.from > t1) continue; const a = X(b.from), w = (b.to - b.from) * pps; x.save(); x.beginPath(); x.rect(a, AX, w, H - AX); x.clip(); x.strokeStyle = colors.ghost; x.lineWidth = 1.5; for (let k = -H; k < w + H; k += 7) { x.beginPath(); x.moveTo(a + k, AX); x.lineTo(a + k + H, H); x.stroke(); } x.restore(); if (w > 60) { x.fillStyle = colors.ink2; x.fillText(b.name, a + 4, AX + 14); } }
+      o.days.forEach((d, r) => {
+        const y = AX + r * (ROW + TR + GAP), yt = y + ROW + 2;
+        for (const c of d.cycles) { if (c.t0 + c.d < t0 || c.t0 > t1) continue; x.fillStyle = c.type === 'truck' ? colors.s1 : c.type === 'other' ? colors.s2 : colors.s3; x.fillRect(X(c.t0), y + 4, Math.max(1, c.d * pps - (c.d * pps > 4 ? 1 : 0)), ROW - 8); }
+        for (const i of d.idles) { if (i.to < t0 || i.from > t1) continue; const a = X(i.from), w = (i.to - i.from) * pps; x.fillStyle = colors.s4; x.fillRect(a, y + 4, w, ROW - 8); if (w > 70) { x.fillStyle = '#fff'; x.fillText('Простой', a + 5, y + 22); } }
+        for (const f of d.offline) { const a = X(f.from), w = (f.to - f.from) * pps; x.fillStyle = colors.ink2; x.fillRect(a, y + 4, w, ROW - 8); if (w > 80) { x.fillStyle = colors.bg; x.fillText('Нет связи', a + 5, y + 22); } }
+        for (const wt of d.waits) { if (wt.to < t0 || wt.from > t1) continue; const a = X(wt.from), w = (wt.to - wt.from) * pps; x.fillStyle = colors.wait; x.fillRect(a, yt + 3, Math.max(1, w - 1), TR - 6); if (w > 120) { x.fillStyle = colors.ink2; x.fillText('Ожидание машины', a + 6, yt + 20); } }
+        for (const tr of o.trips(d)) {
+          if (tr.end < t0 || tr.arrive > t1) continue; const a = X(tr.arrive), w = Math.max(2, (tr.end - tr.arrive) * pps - 2);
+          x.fillStyle = tr.status === 'ok' ? colors.s1 : tr.status === 'under' ? colors.s2 : colors.s4; x.fillRect(a, yt + 2, w, TR - 4);
+          if (tr.manual) { x.strokeStyle = colors.ink; x.setLineDash([4, 3]); x.strokeRect(a + .5, yt + 2.5, w - 1, TR - 5); x.setLineDash([]); }
+          if (o.sel().includes(tr.id)) { x.strokeStyle = colors.ink; x.lineWidth = 3; x.strokeRect(a - 1, yt, w + 2, TR); x.lineWidth = 1; }
+          if (w > 74) { x.fillStyle = '#fff'; x.fillText(tr.plate.slice(0, 7) + (w > 130 ? ' · ' + tr.fact + '/' + tr.plan : ''), a + 5, yt + 19); }
+        }
+      });
+      const ph = o.playhead(); if (ph != null && ph >= t0 && ph <= t1) { x.fillStyle = colors.acc; x.fillRect(X(ph) - 1, 0, 2, H); x.beginPath(); x.arc(X(ph), AX - 4, 5, 0, 7); x.fill(); }
+    }
+    function hit(ev) {
+      const r = cv.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top, t = o.w[0] + (px + sc.scrollLeft) / pps;
+      const k = Math.floor((py - AX) / (ROW + TR + GAP)); if (k < 0 || k >= rows) return { t };
+      const d = o.days[k], yy = py - AX - k * (ROW + TR + GAP);
+      if (yy > ROW) { const tr = o.trips(d).find(z => t >= z.arrive && t <= z.end); return { t, d, tr, row: 'trip' }; }
+      const c = d.cycles.find(z => t >= z.t0 && t < z.t0 + z.d), i = d.idles.find(z => t >= z.from && t < z.to);
+      return { t, d, c, i, row: 'work' };
+    }
+    cv.addEventListener('click', ev => o.onClick(hit(ev), ev));
+    cv.addEventListener('pointermove', ev => { const h = hit(ev); const html = o.tipFor(h); if (html) QTC.tip(html, ev); else QTC.hide(); });
+    cv.addEventListener('pointerleave', () => QTC.hide());
+    sc.addEventListener('scroll', () => requestAnimationFrame(draw));
+    const ro = new ResizeObserver(() => { layout(); draw(); }); ro.observe(sc);
+    layout(); draw();
+    return { redraw: draw, relayout: () => { layout(); draw(); }, ro, scrollTo: t => { sc.scrollLeft = Math.max(0, (t - o.w[0]) * pps - sc.clientWidth / 2); draw(); } };
+  }
+
+  /* схема: карьер или территория завода */
+  function mapSvg(site, S, t, pointIdx) {
+    const esc = QTC.esc; let tr = S.trip, p = 0, moving = false;
+    if (!tr && S.last) { tr = S.last; p = (t - tr.end) / 900; moving = p >= 0 && p < 1; }
+    if (site.kind === 'buckets') {
+      const path = 'M120,300 C200,250 260,250 330,210 S470,140 560,120';
+      let truck = '';
+      if (tr) { const q = moving ? p : 0; truck = '<g><circle r="9" style="fill:var(--s2);stroke:#fff;stroke-width:3"><animateMotion dur="1s" fill="freeze" keyPoints="' + q.toFixed(3) + ';' + q.toFixed(3) + '" keyTimes="0;1" calcMode="linear" path="' + path + '"/></circle></g>'; }
+      return '<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet"><rect width="640" height="400" style="fill:var(--soft)"/>' +
+        [150, 115, 82, 52].map((r, k) => '<ellipse cx="170" cy="300" rx="' + (r * 1.5) + '" ry="' + r + '" style="fill:none;stroke:var(--axis);stroke-width:' + (k ? 1 : 2) + '"/>').join('') +
+        '<path d="' + path + '" style="fill:none;stroke:var(--s1);stroke-width:4;stroke-dasharray:2 7;stroke-linecap:round"/>' +
+        '<rect x="540" y="96" width="70" height="44" rx="6" style="fill:var(--panel);stroke:var(--axis)"/><text x="575" y="123" text-anchor="middle" style="font:600 13px sans-serif;fill:var(--ink)">ДСУ</text>' +
+        '<circle cx="' + (120 + pointIdx * 40) + '" cy="' + (300 - pointIdx * 30) + '" r="10" style="fill:var(--s6);stroke:#fff;stroke-width:3"/><text x="' + (138 + pointIdx * 40) + '" y="' + (322 - pointIdx * 30) + '" style="font:600 13px sans-serif;fill:var(--ink)">' + esc(site.points[pointIdx].short) + '</text>' +
+        '<text x="330" y="236" style="font:13px sans-serif;fill:var(--ink2)">технологическая дорога, ' + site.routeKm + ' км</text>' + truck +
+        (tr ? '<text x="16" y="28" style="font:600 14px sans-serif;fill:var(--ink)">' + esc(tr.model + ' · ' + tr.plate) + '</text><text x="16" y="48" style="font:13px sans-serif;fill:var(--ink2)">' + (moving ? 'в пути к ДСУ, ' + Math.round(p * 100) + '%' : S.trip ? 'на погрузке' : 'рейс завершён') + '</text>' : '') + '</svg>';
+    }
+    const docks = site.points.map((pt, i) => '<g><rect x="' + (300 + i * 90) + '" y="150" width="20" height="60" style="fill:' + (i === pointIdx ? 'var(--acc)' : 'var(--band)') + '"/><text x="' + (310 + i * 90) + '" y="232" text-anchor="middle" style="font:600 12px sans-serif;fill:var(--ink)">' + esc(pt.short) + '</text></g>').join('');
+    return '<svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid meet"><rect width="640" height="400" style="fill:var(--soft)"/>' +
+      '<rect x="60" y="60" width="200" height="200" rx="4" style="fill:var(--panel);stroke:var(--axis)"/><text x="160" y="165" text-anchor="middle" style="font:600 14px sans-serif;fill:var(--ink)">Склад ГП</text>' +
+      '<rect x="290" y="60" width="300" height="86" rx="4" style="fill:var(--panel);stroke:var(--axis)"/><text x="440" y="108" text-anchor="middle" style="font:600 14px sans-serif;fill:var(--ink)">Цех 2</text>' + docks +
+      '<path d="M600,370 L600,300 L330,300 L330,215" style="fill:none;stroke:var(--s1);stroke-width:4;stroke-dasharray:2 7;stroke-linecap:round"/>' +
+      '<rect x="570" y="360" width="60" height="26" rx="4" style="fill:var(--panel);stroke:var(--axis)"/><text x="600" y="378" text-anchor="middle" style="font:600 12px sans-serif;fill:var(--ink)">КПП</text>' +
+      (tr ? '<text x="16" y="300" style="font:600 14px sans-serif;fill:var(--ink)">' + esc(tr.plate) + '</text><text x="16" y="320" style="font:13px sans-serif;fill:var(--ink2)">' + (S.trip ? 'у рампы, погрузка' : moving ? 'выезд через КПП' : 'рейс завершён') + '</text>' : '') + '</svg>';
+  }
+
+  G.QTS = { render, stateAt, timeline, mapSvg };
+})(window);
+
+</script>
+<script>
+{
+  'use strict';
+  const Q = window.QT, C = window.QTC, SC = window.QTS, esc = C.esc, num = Q.num;
+  const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const LS = { get(k, d) { try { const v = localStorage.getItem('qtp_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('qtp_' + k, JSON.stringify(v)); } catch (e) { } } };
+  const pad = n => String(n).padStart(2, '0');
+  const isoOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const TODAY = isoOf(new Date());
+  const pct = (v, d) => num(v * 100, d || 0) + '%';
+  const hrs = s => num(s / 3600, 1);
+
+  const st = {
+    site: LS.get('site', 'factory'), point: 'all', date: TODAY, shift: 'all', page: 'overview',
+    zoom: 0, sel: [], playhead: null, lost: false,
+    ar: { point: null, t: null, playing: false, speed: 8, ai: true, tab: 'map', file: null },
+    set: {}, edits: {}, reasons: LS.get('reasons', {}), tf: { q: '', st: 'all', sort: 'arrive', dir: 1 },
+    rep: { period: 7 }, rules: LS.get('rules', null)
+  };
+  const site = () => Q.SITES[st.site];
+  function cfg() {
+    const s = site();
+    if (!st.set[s.id]) st.set[s.id] = Object.assign({ method: 'nominal', cycleNorm: s.cycleNorm, oeePlan: s.oeePlan, price: s.price, norms: JSON.parse(JSON.stringify(s.norms)) }, LS.get('set_' + s.id, {}));
+    return st.set[s.id];
+  }
+  const ekey = d => d.site + '|' + d.point + '|' + d.date;
+  const editsOf = d => st.edits[ekey(d)] || null;
+  function edits(d) { const k = ekey(d); return st.edits[k] || (st.edits[k] = { del: new Set(), merge: [], manual: [] }); }
+  const pts = () => st.point === 'all' ? site().points : site().points.filter(p => p.id === st.point);
+  const days = date => pts().map(p => Q.genDay(site(), p, date || st.date));
+  const opts = () => { const c = cfg(); return { method: c.method, cycleNorm: c.cycleNorm, oeePlan: c.oeePlan, price: c.price, norms: c.norms, edits: editsOf }; };
+  const win = () => Q.windowOf(site(), st.shift);
+  const tripsOf = d => Q.applyEdits(d, editsOf(d)).map(t => Object.assign({ status: Q.tripStatus(site(), t) }, t));
+  const unitW = n => Q.plural(n, site().unit);
+  const shiftName = () => st.shift === 'all' ? (site().shifts.length > 1 ? 'сутки' : 'смену') : site().shifts[+st.shift].name.toLowerCase();
+  const pointName = id => site().points.find(p => p.id === id).short;
+
+  let palette = {};
+  function readPalette() {
+    const pr = document.createElement('i'); document.body.appendChild(pr); const o = {};
+    for (const k of ['s1', 's2', 's3', 's4', 's5', 's6', 'acc', 'ink', 'ink2', 'grid', 'wait', 'ghost', 'bg', 'panel']) { pr.style.color = 'var(--' + k + ')'; o[k] = getComputedStyle(pr).color; }
+    pr.remove(); palette = o; return o;
+  }
+
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2600); }
+  function modal(html, bind) {
+    const m = $('#modal'); m.innerHTML = '<div class="dlg" role="dialog" aria-modal="true">' + html + '</div>'; m.style.display = 'grid';
+    const close = () => { m.style.display = 'none'; m.innerHTML = ''; };
+    m.onclick = e => { if (e.target === m || e.target.closest('[data-close]')) close(); };
+    if (bind) bind($('.dlg', m), close);
+  }
+  function copyText(text, what) {
+    const fall = () => modal('<h2>Скопируйте вручную</h2><p class="muted">Браузер не дал доступ к буферу обмена. Выделите текст и нажмите Ctrl+C.</p><textarea readonly>' + esc(text) + '</textarea><div class="row"><button class="btn pri" data-close>Готово</button></div>', d => { const ta = $('textarea', d); ta.focus(); ta.select(); });
+    try { navigator.clipboard.writeText(text).then(() => toast(what + ' скопировано. Вставьте в Excel или Telegram.'), fall); } catch (e) { fall(); }
+  }
+
+  /* ---------- оболочка ---------- */
+  const PAGES = [['overview', 'Сводка смены'], ['live', 'Live'], ['archive', 'Видеоархив'], ['trips', 'Рейсы'], ['downtime', 'Простои'], ['reports', 'Отчёты'], ['alerts', 'Уведомления'], ['points', 'Оборудование'], ['setup', 'Параметры']];
+  function shell() {
+    const s = site();
+    $('#links').innerHTML = PAGES.map(([id, n]) => '<a href="#' + id + '"' + (st.page === id ? ' aria-current="page"' : '') + '><span>' + n + '</span>' + (id === 'downtime' ? '<span class="cnt" id="dtc" hidden></span>' : '') + '</a>').join('');
+    $('#bar').innerHTML =
+      '<div class="seg" role="group" aria-label="Площадка">' + Object.values(Q.SITES).map(x => '<button data-site="' + x.id + '" aria-pressed="' + (x.id === s.id) + '">' + (x.kind === 'items' ? 'Завод' : 'Карьер') + '</button>').join('') + '</div>' +
+      '<select id="fPoint" aria-label="Точка погрузки"><option value="all">Все точки · ' + esc(s.name) + '</option>' + s.points.map(p => '<option value="' + p.id + '"' + (st.point === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
+      '<input type="date" id="fDate" value="' + st.date + '" aria-label="Дата">' +
+      '<select id="fShift" aria-label="Смена"><option value="all">' + (s.shifts.length > 1 ? 'Сутки' : 'Вся смена') + '</option>' + (s.shifts.length > 1 ? s.shifts.map((x, i) => '<option value="' + i + '"' + (String(i) === st.shift ? ' selected' : '') + '>' + x.name + ' · ' + Q.fmtT(x.from) + '–' + Q.fmtT(x.to) + '</option>').join('') : '') + '</select>' +
+      '<span class="grow"></span><span class="demo">Демо-данные: сгенерированы для показа</span>';
+    $$('[data-site]').forEach(b => b.onclick = () => { st.site = b.dataset.site; st.point = 'all'; st.shift = 'all'; st.sel = []; st.playhead = null; st.ar.point = null; st.ar.t = null; LS.set('site', st.site); shell(); render(); });
+    $('#fPoint').onchange = e => { st.point = e.target.value; st.sel = []; if (st.point !== 'all') st.ar.point = st.point; render(); };
+    $('#fDate').onchange = e => { if (e.target.value) { st.date = e.target.value; st.sel = []; st.playhead = null; st.ar.t = null; render(); } };
+    $('#fShift').onchange = e => { st.shift = e.target.value; render(); };
+    $('#navfoot').textContent = s.name + ' · ' + s.place;
+  }
+
+  let loop = 0, tl = null;
+  function cleanup() { cancelAnimationFrame(loop); loop = 0; C.release(); if (tl) { tl.ro.disconnect(); tl = null; } }
+  function render() {
+    cleanup(); readPalette();
+    $$('#links a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + st.page));
+    $$('#links a[aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
+    const v = $('#view'); v.innerHTML = '';
+    ({ overview, live, archive, trips, downtime, reports, alerts, points, setup })[st.page](v);
+    const n = idleList().filter(i => !st.reasons[i.id] || st.reasons[i.id].r === 'Не указана').length; const b = $('#dtc'); if (b) { b.hidden = !n; b.textContent = n; }
+  }
+  function go(page) { if (location.hash !== '#' + page) location.hash = page; else { st.page = page; render(); } }
+  function openVideo(pointId, t) { st.ar.point = pointId; st.ar.t = t; st.ar.playing = false; go('archive'); }
+
+  /* ---------- сводка смены ---------- */
+  function tlBlock(host, ds, w) {
+    const s = site();
+    tl = SC.timeline(host, {
+      site: s, days: ds, w, name: d => pointName(d.point), zoom: () => st.zoom, colors: () => palette, trips: tripsOf,
+      sel: () => st.sel, playhead: () => st.playhead,
+      onClick: (h, ev) => {
+        if (h.tr) { const id = h.tr.id; if (st.sel.includes(id)) st.sel = st.sel.filter(x => x !== id); else st.sel = (ev.shiftKey || ev.ctrlKey || ev.metaKey || st.sel.length === 1) ? st.sel.slice(-1).concat(id) : [id]; }
+        st.playhead = h.t; tl.redraw(); selInfo();
+      },
+      tipFor: h => {
+        if (h.tr) { const t = h.tr; return '<b>' + esc(t.plate) + '</b> · ' + esc(t.model) + '<br>' + Q.fmtT(t.arrive) + '–' + Q.fmtT(t.end) + ' · погрузка ' + Q.fmtMS(t.loadEnd - t.arrive) + '<br>' + (s.kind === 'items' ? 'Накладная №' + t.invoice + ': ' : 'Норма: ') + t.plan + ', факт: ' + t.fact + (t.manual ? '<br>Создан вручную' : ''); }
+        if (h.i) return '<b>Простой</b> ' + Q.fmtT(h.i.from) + '–' + Q.fmtT(h.i.to) + ' · ' + Q.fmtDur(h.i.to - h.i.from);
+        if (h.c) { const c = h.c; return '<b>' + (c.type === 'truck' ? s.toTruck : c.type === 'other' ? s.other : s.empty) + '</b> · ' + Q.fmtTS(c.t0) + '<br>' + s.phases.map((p, k) => p + ' ' + num(c.ph[k], 1) + ' с').join(' · ') + '<br>' + s.delay + ' ' + num(c.dl, 1) + ' с · цикл ' + num(c.d, 1) + ' с'; }
+        return null;
+      }
+    });
+  }
+  function selInfo() {
+    const el = $('#selbar'); if (!el) return; const s = site(); const all = days().flatMap(d => tripsOf(d).map(t => Object.assign({ day: d }, t)));
+    const sel = st.sel.map(id => all.find(t => t.id === id)).filter(Boolean);
+    let h = '';
+    if (sel.length === 1) { const t = sel[0]; h = '<b>' + esc(t.plate) + '</b><span class="muted">' + esc(t.model) + ' · ' + pointName(t.point) + ' · ' + Q.fmtT(t.arrive) + '–' + Q.fmtT(t.end) + ' · ' + (s.kind === 'items' ? 'накладная №' + t.invoice + ' ' : 'норма ') + t.plan + ', факт ' + t.fact + '</span>'; }
+    else if (sel.length === 2) h = '<b>Выбрано 2 заезда</b><span class="muted">' + sel.map(t => t.plate + ' ' + Q.fmtT(t.arrive)).join(' и ') + '</span>';
+    else h = '<span class="muted">Нажмите на блок машины, чтобы выбрать заезд. С Shift — второй заезд для объединения.</span>';
+    el.innerHTML = h + '<span class="grow"></span>' +
+      '<button class="btn sm" id="bVid"' + (st.playhead == null && !sel.length ? ' disabled' : '') + '>Открыть видео</button>' +
+      '<button class="btn sm red" id="bDel"' + (sel.length !== 1 ? ' disabled' : '') + '>Удалить заезд</button>' +
+      '<button class="btn sm" id="bMerge"' + (sel.length !== 2 || sel[0].point !== sel[1].point ? ' disabled' : '') + '>Объединить</button>' +
+      '<button class="btn sm" id="bNew">+ Создать заезд</button>';
+    $('#bVid').onclick = () => { const t = sel[0]; openVideo(t ? t.point : (pts()[0].id), t ? t.loadStart + 5 : st.playhead); };
+    $('#bDel').onclick = () => { const t = sel[0]; const e = edits(t.day); if (t.manual) e.manual = e.manual.filter(m => m.id !== t.id); else e.del.add(t.id); st.sel = []; toast('Заезд ' + t.plate + ' удалён из учёта'); render(); };
+    $('#bMerge').onclick = () => { const e = edits(sel[0].day); const [a, b] = sel.sort((x, y) => x.arrive - y.arrive); e.merge.push([a.id, b.id]); st.sel = []; toast('Заезды объединены'); render(); };
+    $('#bNew').onclick = newTrip;
+  }
+  function newTrip() {
+    const s = site(), ph = st.playhead != null ? st.playhead : win()[0] + 3600;
+    modal('<h2>Новый заезд</h2><p class="muted">Добавьте машину, которую камера не распознала: например, если номер был закрыт грязью.</p>' +
+      '<div class="row"><label class="f">Точка<select id="nP">' + pts().map(p => '<option value="' + p.id + '">' + esc(p.short) + '</option>').join('') + '</select></label>' +
+      '<label class="f">Машина<select id="nT">' + s.fleet.map((f, i) => '<option value="' + i + '">' + esc(f.plate + ' · ' + f.model) + '</option>').join('') + '</select></label></div>' +
+      '<div class="row"><label class="f">Заезд<input type="time" id="nA" value="' + Q.fmtT(ph) + '"></label><label class="f">Выезд<input type="time" id="nE" value="' + Q.fmtT(ph + 900) + '"></label>' +
+      '<label class="f">' + (s.kind === 'items' ? 'По накладной' : 'Норма, ковшей') + '<input type="number" id="nPl" min="1" value="' + (s.kind === 'items' ? 40 : 6) + '"></label><label class="f">Факт<input type="number" id="nF" min="0" value="' + (s.kind === 'items' ? 40 : 6) + '"></label></div>' +
+      '<div class="row"><button class="btn pri" id="nOk">Добавить</button><button class="btn" data-close>Отмена</button></div>', (d, close) => {
+      $('#nOk', d).onclick = () => {
+        const p = s.points.find(x => x.id === $('#nP', d).value), f = s.fleet[+$('#nT', d).value];
+        const toS = v => { const [h, m] = v.split(':').map(Number); let x = h * 3600 + m * 60; if (x < s.shifts[0].from) x += 86400; return x; };
+        const a = toS($('#nA', d).value), e2 = Math.max(a + 60, toS($('#nE', d).value));
+        const day = Q.genDay(s, p, st.date), ed = edits(day), fact = +$('#nF', d).value || 0;
+        ed.manual.push({ id: p.id + '-m' + Date.now(), no: 0, invoice: s.kind === 'items' ? '—' : null, plate: f.plate, model: f.model, arrive: a, loadStart: a + 60, loadEnd: e2 - 30, end: e2, plan: +$('#nPl', d).value || fact, fact, other: 0, empty: 0, fillSum: fact, point: p.id, scale: +(fact * p.mass).toFixed(2), manual: true });
+        close(); toast('Заезд добавлен вручную'); render();
+      };
+    });
+  }
+
+  function overview(v) {
+    const s = site(), c = cfg(), ds = days(), w = win(), o = opts(), M = Q.metrics(s, ds, w, o), HR = Q.hourly(s, ds, w, o), u = s.measure.unit;
+    const losses = [['ожидание машин', M.wait], ['простои', M.idle], [s.delay.toLowerCase(), M.dl], [s.emptyPl.toLowerCase(), M.emptySec], ['подъезд и отъезд машин', M.move]].sort((a, b) => b[1] - a[1]);
+    const gap = M.oee - M.oeePlan;
+    const head = 'Эффективность ' + pct(M.oee) + (gap < 0 ? ', на ' + num(-gap * 100) + ' п.п. ниже плана' : ', выше плана на ' + num(gap * 100) + ' п.п.');
+    const lead = 'Главная потеря времени — ' + losses[0][0] + ': ' + Q.fmtDur(losses[0][1]) + (ds.length > 1 ? ' на ' + ds.length + ' точках' : '') + ' за ' + shiftName() + '. ' +
+      (s.kind === 'items' ? (M.nDiff ? 'Расхождений с накладными: ' + M.nDiff + ' ' + Q.plural(M.nDiff, ['рейс', 'рейса', 'рейсов']) + '.' : 'Все рейсы совпали с накладными.') : 'Недогружено самосвалов: ' + M.nUnder + ' из ' + M.tripsN + '.');
+    const totVol = M.vol + M.volOther;
+    const k7 = s.kind === 'items'
+      ? '<div class="kpi' + (M.nDiff ? ' bad' : '') + '"><span class="l">Расхождения с накладными</span><span class="v">' + M.nDiff + ' <small>из ' + M.tripsN + ' рейсов</small></span><span class="s">+' + M.over + ' без документов (' + Q.money(M.moneyOver) + ') · −' + M.under + ' недогруз</span></div>'
+      : '<div class="kpi' + (M.nUnder ? ' bad' : '') + '"><span class="l">Недогруженные самосвалы</span><span class="v">' + M.nUnder + ' <small>из ' + M.tripsN + '</small></span><span class="s">Упущено ' + num(M.lostVol) + ' м³ ≈ ' + Q.money(M.moneyUnder) + '</span></div>';
+    const an = M.anomalies;
+    v.innerHTML =
+      '<div class="head"><h1>' + esc(head) + '</h1><p>' + esc(lead) + '</p></div>' +
+      '<div class="stack">' +
+      (an.length ? '<div class="alarm"><strong>' + an.length + ' ' + Q.plural(an.length, ['аномалия', 'аномалии', 'аномалий']) + '</strong>' + an.slice(0, 7).map((a, i) => '<button class="chip" data-an="' + i + '"><b>' + Q.fmtT(a.time) + '</b>' + esc(a.text) + (ds.length > 1 ? ' · ' + esc(pointName(a.point)) : '') + '</button>').join('') + (an.length > 7 ? '<button class="chip" id="anAll">ещё ' + (an.length - 7) + '</button>' : '') + '</div>' : '') +
+      '<div class="kpis">' +
+      '<div class="kpi"><span class="l">Полезное время</span><span class="v">' + hrs(M.useful) + ' <small>/ ' + hrs(M.planned) + ' маш.-ч</small></span><span class="s">' + pct(M.usefulShare, 1) + ' планового времени</span></div>' +
+      '<div class="kpi"><span class="l">' + (s.kind === 'items' ? 'Отгружено ковров' : 'Объём погрузки') + '</span><span class="v">' + num(totVol) + ' <small>' + u + '</small></span><span class="s">' + s.toTruck + ': ' + num(M.vol) + ' · ' + s.other + ': ' + num(M.volOther) + '</span></div>' +
+      '<div class="kpi"><span class="l">Масса</span><span class="v">' + num(M.mass, 1) + ' <small>т</small></span><span class="s">' + esc(s.methods.find(m => m.id === c.method).name) + '</span></div>' +
+      '<div class="kpi"><span class="l">Циклов погрузки</span><span class="v">' + num(M.cyc) + '</span><span class="s">' + s.toTruck + ' ' + num(M.cTruck) + ' · ' + s.other.toLowerCase() + ' ' + M.cOther + ' · пустых ' + M.cEmpty + '</span></div>' +
+      '<div class="kpi"><span class="l">Машин загружено</span><span class="v">' + M.tripsN + '</span><span class="s">' + num(M.units) + ' ' + unitW(M.units) + (s.gps ? ' · пробег по GPS ' + num(M.gpsKm) + ' км' : '') + '</span></div>' +
+      '<div class="kpi"><span class="l">Ср. время загрузки машины</span><span class="v">' + Q.fmtMS(M.loadSec) + '</span><span class="s">Средний цикл ' + num(M.cycAvg, 1) + ' с при норме ' + c.cycleNorm + ' с</span></div>' + k7 +
+      '<div class="kpi key"><span class="l">Эффективность (OEE)</span><span class="v">' + pct(M.oee, 1) + ' <small>план ' + pct(M.oeePlan) + '</small></span><div class="meter"><i style="width:' + Math.min(100, M.oee * 100) + '%"></i><b style="left:' + Math.min(100, M.oeePlan * 100) + '%"></b></div><span class="s">Время ' + pct(M.A) + ' × темп ' + pct(M.P) + ' × полезные циклы ' + pct(M.Q) + '</span></div>' +
+      '</div>' +
+      '<section class="panel"><header><h2>Лента ' + (st.shift === 'all' ? (s.shifts.length > 1 ? 'суток' : 'смены') : 'смены') + '</h2><div class="row"><div class="legend"><span><i style="background:var(--s1)"></i>' + s.toTruck + '</span><span><i style="background:var(--s2)"></i>' + s.other + '</span><span><i style="background:var(--s3)"></i>' + s.empty + '</span><span><i style="background:var(--s4)"></i>Простой / перегруз</span><span><i style="background:var(--wait)"></i>Ожидание машины</span><span><i class="h"></i>Перерыв</span></div>' +
+      '<div class="seg"><button id="zOut" aria-label="Уменьшить масштаб">−</button><button id="zIn" aria-label="Увеличить масштаб">+</button></div></div></header><div id="tl"></div><div class="selbar row" id="selbar"></div></section>' +
+      '<div class="grid2">' + destCard(s.toTruck, M, 'truck') + destCard(s.other, M, 'other') + '</div>' +
+      '<section class="panel"><header><h2>Динамика по часам</h2><div class="row"><div class="legend"><span><i style="background:var(--s1)"></i>' + s.toTruck + ', ' + u + '</span><span><i style="background:var(--s2)"></i>' + s.other + ', ' + u + '</span>' + (st.lost ? '<span><i class="h"></i>Не добрано до нормы</span>' : '') + '</div><label class="toggle"><input type="checkbox" id="lost"' + (st.lost ? ' checked' : '') + '>Упущенная выгода</label></div></header><div class="fig" id="cDyn"></div><p class="note">Над столбцами — сколько машин закончили погрузку за час.</p></section>' +
+      '<div class="grid2">' +
+      '<section class="panel"><header><h2>Накопленный объём</h2><div class="legend"><span><i style="background:var(--s1)"></i>Факт</span><span><i style="background:var(--ink2)"></i>Норма</span></div></header><div class="fig" id="cCum"></div></section>' +
+      '<section class="panel"><header><h2>Баланс времени</h2><button class="btn sm" id="toDt">Журнал простоев</button></header>' + balance(M) + '</section>' +
+      '<section class="panel"><header><h2>Из чего состоит цикл, с</h2><div class="legend">' + s.phases.map((p, k) => '<span><i style="background:var(--' + ['s1', 's2', 's5'][k] + ')"></i>' + p + '</span>').join('') + '<span><i style="background:var(--s6)"></i>' + s.delay + '</span></div></header><div class="fig" id="cPh"></div></section>' +
+      '<section class="panel"><header><h2>' + s.unitCap + ' на одну машину</h2><div class="legend"><span><i style="background:var(--s1)"></i>Факт</span><span><i style="background:var(--ink2)"></i>' + (s.kind === 'items' ? 'По накладной' : 'Норма кузова') + '</span></div></header><div class="fig" id="cUpt"></div></section>' +
+      '</div>' +
+      '<section class="panel"><header><h2>Сколько ' + s.unit[2] + ' уходит в одну машину</h2><span class="muted small">рейсов с таким количеством</span></header><div class="fig sm" id="cHist"></div></section>' +
+      '<section class="panel"><header><h2>Отклонения по рейсам</h2><div class="row small"><span class="muted">Нормы:</span><label class="row">цикл, с <input type="number" id="nc0" value="' + c.norms.cyc[0] + '"> – <input type="number" id="nc1" value="' + c.norms.cyc[1] + '"></label><label class="row">погрузка, мин <input type="number" id="nt0" value="' + c.norms.trip[0] + '"> – <input type="number" id="nt1" value="' + c.norms.trip[1] + '"></label></div></header>' +
+      '<h3 class="small muted">Средний цикл в рейсе, с</h3><div class="fig sm" id="cDc"></div><h3 class="small muted" style="margin-top:8px">Время погрузки машины, мин</h3><div class="fig sm" id="cDt"></div><p class="note">Точка — рейс. Красные выходят за норму; нажмите на точку, чтобы открыть видео рейса.</p></section>' +
+      '<section class="panel"><header><h2>Детализация по машинам</h2><button class="btn sm" id="cpTr">Копировать для Excel</button></header><div class="scroll">' + byTruck(M) + '</div></section>' +
+      '</div>';
+    // события
+    $$('[data-an]', v).forEach(b => b.onclick = () => { const a = an[+b.dataset.an]; openVideo(a.point, a.time); });
+    const all = $('#anAll', v); if (all) all.onclick = () => modal('<h2>Аномалии за ' + shiftName() + '</h2><div class="list">' + an.map((a, i) => '<button data-ai="' + i + '"><b>' + Q.fmtT(a.time) + '</b><span>' + esc(a.text) + ' · ' + esc(pointName(a.point)) + '</span></button>').join('') + '</div><div class="row"><button class="btn" data-close>Закрыть</button></div>', (d, close) => $$('[data-ai]', d).forEach(b => b.onclick = () => { close(); const a = an[+b.dataset.ai]; openVideo(a.point, a.time); }));
+    tlBlock($('#tl', v), ds, w); selInfo();
+    $('#zIn', v).onclick = () => { st.zoom = Math.min(6, st.zoom + 1); tl.relayout(); if (st.playhead) tl.scrollTo(st.playhead); };
+    $('#zOut', v).onclick = () => { st.zoom = Math.max(0, st.zoom - 1); tl.relayout(); };
+    $('#lost', v).onchange = e => { st.lost = e.target.checked; render(); };
+    $('#toDt', v).onclick = () => go('downtime');
+    $('#cpTr', v).onclick = () => copyText(tableTSV($('#tbTruck', v)), 'Таблица');
+    ['nc0', 'nc1', 'nt0', 'nt1'].forEach(id => $('#' + id, v).onchange = () => { c.norms = { cyc: [+$('#nc0').value, +$('#nc1').value], trip: [+$('#nt0').value, +$('#nt1').value] }; LS.set('set_' + s.id, c); render(); });
+    // графики
+    const cats = HR.map(r => r.label), hatch = HR.map(r => r.brk);
+    const avg = HR.filter(r => !r.brk && (r.vol || r.volOther)), avgV = avg.length ? avg.reduce((a, r) => a + r.vol, 0) / avg.length : 0;
+    const ser = [{ name: s.toTruck, color: 'var(--s1)', values: HR.map(r => r.vol) }, { name: s.other, color: 'var(--s2)', values: HR.map(r => r.volOther) }];
+    if (st.lost) ser.push({ name: 'Не добрано', ghost: true, values: HR.map(r => Math.max(0, r.norm - r.vol)) });
+    C.bars($('#cDyn', v), { cats, series: ser, hatch, top: HR.map(r => r.trucks || null), unit: u, ref: avgV ? { v: avgV, label: 'Ср. факт ' + num(avgV) + ' ' + u } : null, tip: i => { const r = HR[i]; return '<b>' + r.label + '–' + pad((r.h + 1) % 24) + ':00</b>' + (r.brk ? ' · ' + esc(r.brk) : '') + '<br>' + s.toTruck + ': ' + num(r.vol) + ' ' + u + '<br>' + s.other + ': ' + num(r.volOther) + ' ' + u + '<br>Норма: ' + num(r.norm) + ' ' + u + '<br>Машин: ' + r.trucks; } });
+    let cf = 0, cn = 0; const cumF = HR.map(r => (cf += r.vol)), cumN = HR.map(r => (cn += r.norm));
+    C.lines($('#cCum', v), { cats, unit: u, series: [{ name: 'Факт', color: 'var(--s1)', values: cumF, area: true }, { name: 'Норма', color: 'var(--ink2)', values: cumN, dash: true }], tip: i => '<b>к ' + pad((HR[i].h + 1) % 24) + ':00</b><br>Факт: ' + num(cumF[i]) + ' ' + u + '<br>Норма: ' + num(cumN[i]) + ' ' + u + '<br>Разница: ' + num(cumF[i] - cumN[i]) + ' ' + u });
+    C.bars($('#cPh', v), { cats, hatch, unit: 'с', series: [0, 1, 2].map(k => ({ name: s.phases[k], color: 'var(--' + ['s1', 's2', 's5'][k] + ')', values: HR.map(r => r.cyc ? r.phAvg[k] : 0) })).concat([{ name: s.delay, color: 'var(--s6)', values: HR.map(r => r.cyc ? r.dlAvg : 0) }]), ref: { v: c.cycleNorm, label: 'Норма ' + c.cycleNorm + ' с' }, tip: i => { const r = HR[i]; return r.cyc ? '<b>' + r.label + '</b> · ' + r.cyc + ' циклов<br>' + s.phases.map((p, k) => p + ': ' + num(r.phAvg[k], 1) + ' с').join('<br>') + '<br>' + s.delay + ': ' + num(r.dlAvg, 1) + ' с' : '<b>' + r.label + '</b><br>Циклов нет'; } });
+    C.lines($('#cUpt', v), { cats, unit: 'шт', series: [{ name: 'Факт', color: 'var(--s1)', values: HR.map(r => r.unitsAvg) }, { name: s.kind === 'items' ? 'Накладная' : 'Норма', color: 'var(--ink2)', values: HR.map(r => r.planAvg), dash: true }], tip: i => { const r = HR[i]; return '<b>' + r.label + '</b><br>' + (r.tripN ? 'Рейсов: ' + r.tripN + '<br>Факт: ' + num(r.unitsAvg, 1) + '<br>' + (s.kind === 'items' ? 'Накладная' : 'Норма') + ': ' + num(r.planAvg, 1) : 'Рейсов нет'); } });
+    const fv = M.trips.map(t => t.fact); if (fv.length) { const lo = Math.min(...fv), hi = Math.max(...fv), step = Math.max(1, Math.ceil((hi - lo + 1) / 24)), bins = []; for (let a = lo; a <= hi; a += step) bins.push({ a, b: a + step - 1, n: fv.filter(x => x >= a && x <= a + step - 1).length }); C.bars($('#cHist', v), { cats: bins.map(b => b.a === b.b ? String(b.a) : b.a + '–' + b.b), series: [{ name: 'Рейсов', color: 'var(--s1)', values: bins.map(b => b.n) }], top: bins.map(b => b.n || null), tip: i => '<b>' + bins[i].a + (step > 1 ? '–' + bins[i].b : '') + ' ' + unitW(bins[i].b) + '</b><br>Рейсов: ' + bins[i].n + ' (' + pct(bins[i].n / fv.length) + ')' }); } else $('#cHist', v).innerHTML = '<p class="empty">Рейсов нет</p>';
+    const T = M.trips; const openT = i => openVideo(T[i].point, T[i].loadStart + 5);
+    C.dots($('#cDc', v), { items: T.map(t => ({ v: t.avgCyc, flag: t.avgCyc < c.norms.cyc[0] || t.avgCyc > c.norms.cyc[1], label: Q.fmtT(t.arrive) })), band: c.norms.cyc, unit: 'с', tip: i => '<b>' + esc(T[i].plate) + '</b> · ' + Q.fmtT(T[i].arrive) + '<br>Средний цикл ' + num(T[i].avgCyc, 1) + ' с', click: openT });
+    C.dots($('#cDt', v), { items: T.map(t => ({ v: t.dur, flag: t.dur < c.norms.trip[0] || t.dur > c.norms.trip[1], label: Q.fmtT(t.arrive) })), band: c.norms.trip, unit: 'мин', tip: i => '<b>' + esc(T[i].plate) + '</b> · ' + Q.fmtT(T[i].arrive) + '<br>Погрузка ' + Q.fmtMS(T[i].dur * 60), click: openT });
+  }
+  function destCard(name, M, kind) {
+    const s = site(), cs = days().flatMap(d => d.cycles.filter(c => c.type === kind && c.t0 >= win()[0] && c.t0 < win()[1]));
+    const n = cs.length || 1, ph = [0, 1, 2].map(k => cs.reduce((a, c) => a + c.ph[k], 0) / n), dl = cs.reduce((a, c) => a + c.dl, 0) / n, tot = ph[0] + ph[1] + ph[2] + dl || 1;
+    const vol = kind === 'truck' ? M.vol : M.volOther, mass = s.density ? vol * s.density : cs.length * s.points[0].mass;
+    return '<section class="panel"><header><h2>' + name + '</h2><span class="muted">' + num(cs.length) + ' ' + Q.plural(cs.length, ['цикл', 'цикла', 'циклов']) + '</span></header>' +
+      '<div class="kv"><span>' + s.measure.label + ' и масса</span><b>' + num(vol) + ' ' + s.measure.unit + ' · ' + num(mass, 1) + ' т</b><span>Средний цикл</span><b>' + num(tot, 1) + ' с</b></div>' +
+      '<div class="phase">' + ph.map((x, k) => '<i style="width:' + (x / tot * 100) + '%;background:var(--' + ['s1', 's2', 's5'][k] + ')"></i>').join('') + '<i style="width:' + (dl / tot * 100) + '%;background:var(--s6)"></i></div>' +
+      '<div class="kv small">' + s.phases.map((p, k) => '<span>' + p + '</span><b>' + num(ph[k], 1) + ' с</b>').join('') + '<span>' + s.delay + '</span><b style="color:var(--acc)">' + num(dl, 1) + ' с</b></div></section>';
+  }
+  function balance(M) {
+    const s = site(), P = M.planned || 1;
+    const rows = [['Полезная работа', M.useful, 'var(--s1)'], [s.emptyPl, M.emptySec, 'var(--s3)'], ['Подъезд и отъезд машин', M.move, 'var(--s5)'], ['Ожидание машин', M.wait, 'var(--wait)'], ['Простои', M.idle, 'var(--s4)'], ['Нет связи с камерой', M.off, 'var(--ink2)']];
+    return '<div class="hbars">' + rows.map(r => '<div class="hbar"><span>' + r[0] + '</span><span class="t"><i style="width:' + (r[1] / P * 100) + '%;background:' + r[2] + '"></i></span><span class="n">' + Q.fmtDur(r[1]) + ' · ' + pct(r[1] / P) + '</span></div>').join('') + '</div><p class="note" style="margin-top:10px">От планового времени ' + Q.fmtDur(M.planned) + ' без перерывов' + (M.points > 1 ? ', сумма по ' + M.points + ' точкам' : '') + '.</p>';
+  }
+  function byTruck(M) {
+    const s = site(), g = {};
+    for (const t of M.trips) { const k = t.plate; const r = g[k] || (g[k] = { plate: t.plate, model: t.model, n: 0, fact: 0, plan: 0, vol: 0, load: 0, diff: 0 }); r.n++; r.fact += t.fact; r.plan += t.plan; r.vol += t.fact * t.per; r.load += t.loadEnd - t.arrive; if (t.fact !== t.plan) r.diff++; }
+    const rows = Object.values(g).sort((a, b) => b.n - a.n);
+    return '<table class="t" id="tbTruck"><thead><tr><th>Госномер</th><th>Машина</th><th class="num">Рейсов</th><th class="num">' + s.unitCap + '</th><th class="num">' + (s.kind === 'items' ? 'По накладным' : 'Норма') + '</th><th class="num">' + s.measure.label + ', ' + s.measure.unit + '</th><th class="num">Ср. погрузка</th><th class="num">Рейсов с расхождением</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td class="nw">' + esc(r.plate) + '</td><td>' + esc(r.model) + '</td><td class="num">' + r.n + '</td><td class="num">' + num(r.fact) + '</td><td class="num">' + num(r.plan) + '</td><td class="num">' + num(r.vol) + '</td><td class="num">' + Q.fmtMS(r.load / r.n) + '</td><td class="num">' + (r.diff || '—') + '</td></tr>').join('') + '</tbody></table>';
+  }
+  function tableTSV(tb) { return [...tb.rows].map(r => [...r.cells].map(c => c.textContent.replace(/\s+/g, ' ').trim()).join('\t')).join('\n'); }
+
+  /* ---------- live ---------- */
+  function live(v) {
+    const s = site(); const now = new Date(), nowS = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    const ds = s.points.map(p => Q.genDay(s, p, TODAY)), span = ds[0].dayEnd - ds[0].dayStart;
+    const base = nowS >= ds[0].dayStart && nowS < ds[0].dayEnd ? nowS : (nowS + 86400 < ds[0].dayEnd ? nowS + 86400 : ds[0].dayStart + 3 * 3600 + (nowS % (span - 4 * 3600)));
+    const t0 = performance.now();
+    v.innerHTML = '<div class="head"><h1>Live · ' + esc(s.name) + '</h1><p>Камеры всех точек погрузки в реальном времени, счёт идёт по ходу погрузки. Нажмите на камеру, чтобы открыть архив с этого момента.</p></div><div class="live">' +
+      s.points.map((p, i) => '<section class="panel cam"><header><h3><span class="dot"></span>' + esc(p.name) + '</h3><span class="muted small">' + esc(p.cams) + '</span></header><div class="screen"><canvas data-cv="' + i + '"></canvas></div><div class="kv small" style="margin-top:10px" id="lv' + i + '"></div></section>').join('') + '</div>' +
+      '<p class="note" style="margin-top:12px">' + (base === nowS || base === nowS + 86400 ? 'Сейчас ' + Q.fmtT(nowS) + '.' : 'Сейчас нерабочее время, показан повтор смены с ' + Q.fmtT(base) + '.') + ' В демо-версии картинка камеры нарисована по данным смены; в рабочей версии здесь видеопоток.</p>';
+    const tr = ds.map(d => tripsOf(d)); let last = 0;
+    $$('[data-cv]', v).forEach(cv => cv.onclick = () => { const i = +cv.dataset.cv; openVideo(s.points[i].id, base + (performance.now() - t0) / 1000); });
+    const tick = () => {
+      const t = base + (performance.now() - t0) / 1000;
+      ds.forEach((d, i) => { const S = SC.render($('[data-cv="' + i + '"]', v), s, d, tr[i], t, { ai: true, live: true, date: TODAY, cam: s.points[i].short + ' · CAM 1', pointIdx: i });
+        if (S && performance.now() - last > 900) { const done = tr[i].filter(x => x.end <= t), units = done.reduce((a, x) => a + x.fact, 0); $('#lv' + i).innerHTML = '<span>Сейчас</span><b>' + (S.trip ? esc(S.trip.plate) + ' · ' + S.loaded + ' из ' + S.trip.plan : S.idle ? 'простой' : S.brk ? esc(S.brk.name) : 'ожидание машины') + '</b><span>С начала смены</span><b>' + done.length + ' машин · ' + num(units) + ' ' + unitW(units) + '</b>'; } });
+      if (performance.now() - last > 900) last = performance.now();
+      loop = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  /* ---------- видеоархив ---------- */
+  function archive(v) {
+    const s = site(), w = win(); if (!st.ar.point || !s.points.find(p => p.id === st.ar.point)) st.ar.point = st.point !== 'all' ? st.point : s.points[0].id;
+    const pi = s.points.findIndex(p => p.id === st.ar.point), p = s.points[pi], day = Q.genDay(s, p, st.date), trs = tripsOf(day);
+    if (st.ar.t == null || st.ar.t < w[0] || st.ar.t > w[1]) st.ar.t = (trs.find(t => t.arrive >= w[0]) || { loadStart: w[0] + 1800 }).loadStart + 3;
+    v.innerHTML = '<div class="head"><h1>Видеоархив и маршрут</h1><p>Запись камеры с разметкой нейросети, лента смены и маршрут машины синхронизированы.</p></div>' +
+      '<div class="vid"><section class="panel"><header><div class="row"><select id="aP" aria-label="Камера">' + s.points.map(x => '<option value="' + x.id + '"' + (x.id === p.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><label class="toggle"><input type="checkbox" id="aAi"' + (st.ar.ai ? ' checked' : '') + '>Показывать ИИ-рамки</label></div><div class="row"><button class="btn sm" id="aClip">Склейка и выгрузка</button><label class="btn sm" for="aFile">Открыть файл с камеры</label><input type="file" id="aFile" accept="video/*" hidden></div></header>' +
+      '<div class="screen"><canvas id="aCv"></canvas>' + (st.ar.file ? '<video id="aVid" controls src="' + st.ar.file + '"></video>' : '') + '</div>' +
+      '<div class="ctrl"><button class="btn sm" id="aPrev" aria-label="Предыдущий рейс">⏮</button><button class="btn sm pri" id="aPlay">' + (st.ar.playing ? 'Пауза' : 'Смотреть') + '</button><button class="btn sm" id="aNext" aria-label="Следующий рейс">⏭</button><span class="tm" id="aTm"></span><input type="range" id="aRng" min="' + w[0] + '" max="' + w[1] + '" step="1" value="' + st.ar.t + '" aria-label="Время"><select id="aSp" aria-label="Скорость">' + [1, 4, 8, 16, 60].map(x => '<option value="' + x + '"' + (x === st.ar.speed ? ' selected' : '') + '>' + x + '×</option>').join('') + '</select></div></section>' +
+      '<section class="panel"><div class="tabs" role="tablist">' + [['map', s.gps ? 'Карта маршрута' : 'Схема территории'], ['ev', 'События'], ['files', 'Файлы архива']].map(([id, n]) => '<button role="tab" data-tab="' + id + '" aria-selected="' + (st.ar.tab === id) + '">' + n + '</button>').join('') + '</div><div id="aTab"></div></section></div>' +
+      '<section class="panel" style="margin-top:14px"><header><h2>Лента · ' + esc(p.short) + '</h2><div class="seg"><button id="zOut">−</button><button id="zIn">+</button></div></header><div id="tl"></div></section>';
+    const cv = $('#aCv', v);
+    const evs = Q.metrics(s, [day], w, opts()).anomalies;
+    function tab() {
+      const el = $('#aTab', v); if (!el) return;
+      if (st.ar.tab === 'map') { el.innerHTML = '<div class="map" id="aMap"></div><p class="note" style="margin-top:8px">' + (s.gps ? 'Положение самосвала по GPS-трекеру.' : 'Путь машины по территории: КПП → рампа → КПП.') + '</p>'; }
+      else if (st.ar.tab === 'ev') el.innerHTML = '<div class="list">' + trs.filter(t => t.arrive >= w[0] && t.arrive < w[1]).map(t => ({ time: t.loadStart + 3, txt: t.plate + ' · ' + t.fact + '/' + t.plan + ' ' + unitW(t.plan), bad: t.status !== 'ok' })).concat(evs.filter(a => a.kind !== 'diff').map(a => ({ time: a.time, txt: a.text, bad: true }))).sort((a, b) => a.time - b.time).map(e => '<button data-t="' + e.time + '"><b style="color:' + (e.bad ? 'var(--acc)' : 'inherit') + '">' + Q.fmtT(e.time) + '</b><span>' + esc(e.txt) + '</span></button>').join('') + '</div>';
+      else { const hs = []; for (let h = Math.floor(w[0] / 3600); h < Math.ceil(w[1] / 3600); h++) hs.push(h); el.innerHTML = '<div class="list">' + hs.map(h => '<button data-t="' + (h * 3600) + '"><b>' + Q.fmtT(h * 3600) + '</b><span>' + esc(p.id + '_' + st.date + '_' + pad(h % 24) + '-00.mp4') + ' · ' + num(1.1 + (Q.hashStr(p.id + h) % 40) / 100, 2) + ' ГБ</span></button>').join('') + '</div><p class="note" style="margin-top:8px">Архив хранится 30 дней на сервере точки.</p>'; }
+      $$('[data-t]', el).forEach(b => b.onclick = () => { seek(+b.dataset.t); });
+    }
+    let lastMap = 0;
+    function paint(force) {
+      const S = SC.render(cv, s, day, trs, st.ar.t, { ai: st.ar.ai, date: st.date, cam: p.short + ' · CAM 1', pointIdx: pi });
+      $('#aTm', v).textContent = Q.fmtTS(st.ar.t); $('#aRng', v).value = st.ar.t;
+      if (st.ar.tab === 'map' && S && (force || performance.now() - lastMap > 500)) { lastMap = performance.now(); const m = $('#aMap', v); if (m) m.innerHTML = SC.mapSvg(s, S, st.ar.t, pi); }
+      st.playhead = st.ar.t; if (tl) tl.redraw();
+    }
+    function seek(t) { st.ar.t = Math.max(w[0], Math.min(w[1], t)); paint(true); if (tl) tl.scrollTo(st.ar.t); }
+    let prev = 0;
+    const tick = now => { if (st.ar.playing) { if (prev) st.ar.t = Math.min(w[1], st.ar.t + (now - prev) / 1000 * st.ar.speed); prev = now; paint(); if (st.ar.t >= w[1]) { st.ar.playing = false; $('#aPlay', v).textContent = 'Смотреть'; } } else prev = 0; loop = requestAnimationFrame(tick); };
+    tab(); paint(true);
+    tl = SC.timeline($('#tl', v), { site: s, days: [day], w, name: () => p.short, zoom: () => st.zoom, colors: () => palette, trips: () => trs, sel: () => [], playhead: () => st.ar.t, onClick: h => seek(h.t), tipFor: h => h.tr ? '<b>' + esc(h.tr.plate) + '</b> ' + Q.fmtT(h.tr.arrive) + '–' + Q.fmtT(h.tr.end) + ' · ' + h.tr.fact + '/' + h.tr.plan : null });
+    tl.scrollTo(st.ar.t);
+    loop = requestAnimationFrame(tick);
+    $('#aP', v).onchange = e => { st.ar.point = e.target.value; st.ar.t = null; render(); };
+    $('#aAi', v).onchange = e => { st.ar.ai = e.target.checked; paint(true); };
+    $('#aPlay', v).onclick = e => { st.ar.playing = !st.ar.playing; e.target.textContent = st.ar.playing ? 'Пауза' : 'Смотреть'; };
+    $('#aSp', v).onchange = e => st.ar.speed = +e.target.value;
+    $('#aRng', v).oninput = e => seek(+e.target.value);
+    $('#aPrev', v).onclick = () => { const t = trs.filter(x => x.loadStart + 3 < st.ar.t - 1).pop(); if (t) seek(t.loadStart + 3); };
+    $('#aNext', v).onclick = () => { const t = trs.find(x => x.loadStart + 3 > st.ar.t + 1); if (t) seek(t.loadStart + 3); };
+    $$('[data-tab]', v).forEach(b => b.onclick = () => { st.ar.tab = b.dataset.tab; $$('[data-tab]', v).forEach(x => x.setAttribute('aria-selected', x === b)); tab(); paint(true); });
+    $('#zIn', v).onclick = () => { st.zoom = Math.min(6, st.zoom + 1); tl.relayout(); tl.scrollTo(st.ar.t); };
+    $('#zOut', v).onclick = () => { st.zoom = Math.max(0, st.zoom - 1); tl.relayout(); tl.scrollTo(st.ar.t); };
+    $('#aFile', v).onchange = e => { const f = e.target.files[0]; if (f) { st.ar.file = URL.createObjectURL(f); render(); } };
+    $('#aClip', v).onclick = () => { const t = trs.find(x => st.ar.t >= x.arrive && st.ar.t < x.end) || trs.find(x => x.arrive > st.ar.t) || trs[trs.length - 1]; const a = t ? t.arrive : st.ar.t, b = t ? t.end : st.ar.t + 600;
+      modal('<h2>Склейка и выгрузка</h2><p class="muted">Соберите клип для разбора с водителем или ответа клиенту на претензию.</p><div class="row"><label class="f">С<input type="time" id="cA" step="1" value="' + Q.fmtTS(a) + '"></label><label class="f">По<input type="time" id="cB" step="1" value="' + Q.fmtTS(b) + '"></label><label class="toggle"><input type="checkbox" checked>С ИИ-рамками и счётчиком</label></div><p class="note">Клип ' + Q.fmtT(a) + '–' + Q.fmtT(b) + ', примерно ' + num((b - a) / 60 * 7) + ' МБ. В рабочей версии сервер соберёт MP4 и пришлёт ссылку в Telegram. В демо-версии выгрузка не выполняется.</p><div class="row"><button class="btn" data-close>Понятно</button></div>'); };
+  }
+
+  /* ---------- рейсы ---------- */
+  function trips(v) {
+    const s = site(), M = Q.metrics(s, days(), win(), opts()), f = st.tf;
+    const ST = { ok: ['Норма', 'var(--s1)'], under: ['Недогруз', 'var(--s2)'], over: [s.kind === 'items' ? 'Лишнее без документов' : 'Перегруз', 'var(--s4)'] };
+    let rows = M.trips.map(t => Object.assign({ d: t.fact - t.plan, vol: t.fact * t.per, mExp: t.fact * t.massPer }, t));
+    rows.forEach(r => r.scaleBad = r.mExp && Math.abs(r.scale - r.mExp) / r.mExp > 0.03);
+    const q = f.q.trim().toUpperCase();
+    rows = rows.filter(r => (!q || r.plate.replace(/\s/g, '').includes(q.replace(/\s/g, '')) || (r.invoice || '').includes(q)) && (f.st === 'all' || (f.st === 'scale' ? r.scaleBad : f.st === 'manual' ? r.manual : r.status === f.st)));
+    rows.sort((a, b) => (a[f.sort] > b[f.sort] ? 1 : a[f.sort] < b[f.sort] ? -1 : 0) * f.dir);
+    const cols = [['no', '№'], ['pointName', 'Точка'], ['arrive', 'Заезд'], ['end', 'Выезд'], ['dur', 'Погрузка'], ['plate', 'Госномер'], ['model', 'Машина']].concat(s.kind === 'items' ? [['invoice', 'Накладная']] : []).concat([['plan', s.kind === 'items' ? 'По накладной' : 'Норма'], ['fact', 'Факт'], ['d', 'Δ'], ['vol', s.measure.label + ', ' + s.measure.unit], ['mExp', 'Масса, т'], ['scale', 'Весовая, т'], ['status', 'Статус']]);
+    const tot = rows.reduce((a, r) => { a.plan += r.plan; a.fact += r.fact; a.vol += r.vol; a.m += r.mExp; a.sc += r.scale; return a; }, { plan: 0, fact: 0, vol: 0, m: 0, sc: 0 });
+    v.innerHTML = '<div class="head"><h1>Журнал рейсов</h1><p>' + M.tripsN + ' ' + Q.plural(M.tripsN, ['машина', 'машины', 'машин']) + ' за ' + shiftName() + '. ' + (s.kind === 'items' ? 'Каждый рейс сверяется с накладной и весовой: лишние ' + s.unit[2] + ' без документов и недогруз видны сразу.' : 'Каждый рейс сверяется с нормой кузова и весовой.') + '</p></div>' +
+      '<section class="panel"><header><div class="row"><input type="text" id="tQ" placeholder="Госномер или накладная" value="' + esc(f.q) + '" aria-label="Поиск">' +
+      [['all', 'Все'], ['ok', 'Норма'], ['under', 'Недогруз'], ['over', ST.over[0]], ['scale', 'Расхождение с весовой'], ['manual', 'Ручные']].map(([k, n]) => '<button class="chip" data-f="' + k + '" aria-pressed="' + (f.st === k) + '">' + n + '</button>').join('') + '</div><button class="btn sm" id="tCp">Копировать для Excel</button></header>' +
+      '<div class="scroll"><table class="t" id="tbT"><thead><tr>' + cols.map(([k, n]) => '<th class="s' + (['no', 'arrive', 'end', 'dur', 'plan', 'fact', 'd', 'vol', 'mExp', 'scale'].includes(k) ? ' num' : '') + '" data-s="' + k + '">' + n + (f.sort === k ? (f.dir > 0 ? ' ↑' : ' ↓') : '') + '</th>').join('') + '<th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map(r => '<tr class="click" data-id="' + esc(r.id) + '"><td class="num">' + (r.manual ? 'руч.' : r.no) + '</td><td class="nw">' + esc(r.pointName) + '</td><td class="num">' + Q.fmtT(r.arrive) + '</td><td class="num">' + Q.fmtT(r.end) + '</td><td class="num">' + Q.fmtMS(r.dur * 60) + '</td><td class="nw">' + esc(r.plate) + '</td><td>' + esc(r.model) + '</td>' + (s.kind === 'items' ? '<td class="num">' + esc(r.invoice) + '</td>' : '') +
+        '<td class="num">' + r.plan + '</td><td class="num">' + r.fact + '</td><td class="num" style="color:' + (r.d ? 'var(--acc)' : 'inherit') + '">' + (r.d > 0 ? '+' : '') + (r.d || '—') + '</td><td class="num">' + num(r.vol, s.kind === 'items' ? 0 : 1) + '</td><td class="num">' + num(r.mExp, 2) + '</td><td class="num" style="color:' + (r.scaleBad ? 'var(--acc)' : 'inherit') + '">' + num(r.scale, 2) + '</td><td><span class="pill"><i style="background:' + ST[r.status][1] + '"></i>' + ST[r.status][0] + '</span></td><td><button class="btn sm" data-v="' + esc(r.id) + '">Видео</button></td></tr>').join('') : '<tr><td colspan="' + (cols.length + 1) + '" class="empty">Рейсов с такими условиями нет</td></tr>') +
+      '</tbody><tfoot><tr><td colspan="' + (s.kind === 'items' ? 8 : 7) + '">Итого: ' + rows.length + '</td><td class="num">' + num(tot.plan) + '</td><td class="num">' + num(tot.fact) + '</td><td class="num">' + (tot.fact - tot.plan > 0 ? '+' : '') + num(tot.fact - tot.plan) + '</td><td class="num">' + num(tot.vol) + '</td><td class="num">' + num(tot.m, 1) + '</td><td class="num">' + num(tot.sc, 1) + '</td><td colspan="2"></td></tr></tfoot></table></div></section>' +
+      (s.kind === 'items' ? '<p class="note" style="margin-top:10px">Цена для оценки потерь: ' + num(cfg().price) + ' ₸ ' + s.priceUnit + '. Лишние ' + s.unit[2] + ' за ' + shiftName() + ': ' + M.over + ' ≈ ' + Q.money(M.moneyOver) + '. Меняется в разделе «Параметры».</p>' : '');
+    $('#tQ', v).oninput = e => { f.q = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#tQ'); i.focus(); i.setSelectionRange(pos, pos); };
+    $$('[data-f]', v).forEach(b => b.onclick = () => { f.st = b.dataset.f; render(); });
+    $$('[data-s]', v).forEach(th => th.onclick = () => { if (f.sort === th.dataset.s) f.dir = -f.dir; else { f.sort = th.dataset.s; f.dir = 1; } render(); });
+    $('#tCp', v).onclick = () => copyText(tableTSV($('#tbT', v)), 'Журнал рейсов');
+    $$('tr[data-id]', v).forEach(tr => tr.onclick = e => { const r = M.trips.find(x => x.id === tr.dataset.id); if (!r) return; if (e.target.closest('[data-v]')) return openVideo(r.point, r.loadStart + 3); tripCard(r); });
+  }
+  function tripCard(r) {
+    const s = site();
+    modal('<h2>' + esc(r.plate) + ' · ' + esc(r.model) + '</h2><div class="kv"><span>Точка</span><b>' + esc(r.pointName) + '</b><span>Заезд и выезд</span><b>' + Q.fmtT(r.arrive) + ' – ' + Q.fmtT(r.end) + '</b><span>Погрузка</span><b>' + Q.fmtMS(r.loadEnd - r.arrive) + '</b>' + (s.kind === 'items' ? '<span>Накладная</span><b>№' + esc(r.invoice) + ' · ' + r.plan + ' ' + unitW(r.plan) + '</b>' : '<span>Норма кузова</span><b>' + r.plan + ' ' + unitW(r.plan) + '</b>') + '<span>Посчитано камерой</span><b>' + r.fact + ' ' + unitW(r.fact) + '</b><span>' + s.other + ' / ' + s.empty.toLowerCase() + '</span><b>' + r.other + ' / ' + r.empty + '</b><span>Масса расчётная / весовая</span><b>' + num(r.fact * r.massPer, 2) + ' / ' + num(r.scale, 2) + ' т</b></div>' +
+      '<div class="row"><button class="btn pri" id="mV">Открыть видео рейса</button><button class="btn" data-close>Закрыть</button></div>', (d, close) => { $('#mV', d).onclick = () => { close(); openVideo(r.point, r.loadStart + 3); }; });
+  }
+
+  /* ---------- простои ---------- */
+  function idleList() { const s = site(), w = win(); return days().flatMap(d => d.idles.filter(i => i.from >= w[0] && i.from < w[1]).map(i => Object.assign({ pointName: pointName(d.point) }, i)).concat(d.waits.filter(x => x.to - x.from >= 20 * 60 && x.from >= w[0] && x.from < w[1] && x.from > d.dayStart).map((x, k) => ({ id: d.point + '-w' + k + '-' + Math.round(x.from), from: x.from, to: x.to, point: d.point, pointName: pointName(d.point), wait: true })))).sort((a, b) => a.from - b.from); }
+  function downtime(v) {
+    const L = idleList(), R = Q.IDLE_REASONS, sum = {};
+    L.forEach(i => { const r = (st.reasons[i.id] || {}).r || (i.wait ? 'Нет машины' : 'Не указана'); sum[r] = (sum[r] || 0) + (i.to - i.from); });
+    const tot = Object.values(sum).reduce((a, b) => a + b, 0) || 1, open = L.filter(i => !i.wait && !(st.reasons[i.id] && st.reasons[i.id].r !== 'Не указана')).length;
+    v.innerHTML = '<div class="head"><h1>Журнал простоев</h1><p>Простои техники и ожидание машин дольше 20 минут за ' + shiftName() + '. ' + (open ? 'Без причины: ' + open + '. Мастер смены выбирает причину, и она попадает в отчёт.' : 'У всех простоев указана причина.') + '</p></div>' +
+      '<div class="grid2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)"><section class="panel"><div class="scroll"><table class="t"><thead><tr><th>Точка</th><th class="num">Начало</th><th class="num">Длительность</th><th>Тип</th><th>Причина</th><th>Комментарий</th><th></th></tr></thead><tbody>' +
+      (L.length ? L.map(i => { const x = st.reasons[i.id] || {}; const r = x.r || (i.wait ? 'Нет машины' : 'Не указана'); return '<tr><td class="nw">' + esc(i.pointName) + '</td><td class="num">' + Q.fmtT(i.from) + '</td><td class="num">' + Q.fmtDur(i.to - i.from) + '</td><td>' + (i.wait ? 'Ожидание машины' : 'Простой') + '</td><td><select data-r="' + esc(i.id) + '" aria-label="Причина">' + R.map(n => '<option' + (n === r ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></td><td><input type="text" data-c="' + esc(i.id) + '" value="' + esc(x.c || '') + '" placeholder="Например: ждали погрузчик" aria-label="Комментарий"></td><td><button class="btn sm" data-v="' + esc(i.point) + '|' + i.from + '">Видео</button></td></tr>'; }).join('') : '<tr><td colspan="7" class="empty">Простоев нет</td></tr>') + '</tbody></table></div></section>' +
+      '<section class="panel"><header><h2>По причинам</h2></header><div class="hbars">' + Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([n, x]) => '<div class="hbar"><span>' + n + '</span><span class="t"><i style="width:' + (x / tot * 100) + '%;background:' + (n === 'Не указана' ? 'var(--acc)' : 'var(--s1)') + '"></i></span><span class="n">' + Q.fmtDur(x) + '</span></div>').join('') + '</div></section></div>';
+    const save = () => LS.set('reasons', st.reasons);
+    $$('[data-r]', v).forEach(sel => sel.onchange = () => { (st.reasons[sel.dataset.r] = st.reasons[sel.dataset.r] || {}).r = sel.value; save(); render(); });
+    $$('[data-c]', v).forEach(inp => inp.onchange = () => { (st.reasons[inp.dataset.c] = st.reasons[inp.dataset.c] || {}).c = inp.value; save(); toast('Комментарий сохранён'); });
+    $$('[data-v]', v).forEach(b => b.onclick = () => { const [pid, t] = b.dataset.v.split('|'); openVideo(pid, +t + 5); });
+  }
+
+  /* ---------- отчёты ---------- */
+  function reports(v) {
+    const s = site(), n = st.rep.period, end = new Date(st.date + 'T12:00:00'), list = [];
+    for (let i = n - 1; i >= 0; i--) { const d = new Date(end); d.setDate(d.getDate() - i); const iso = isoOf(d); const M = Q.metrics(s, days(iso), Q.windowOf(s, 'all'), opts()); list.push({ iso, M }); }
+    const T = list.reduce((a, x) => { const M = x.M; a.trips += M.tripsN; a.units += M.units; a.vol += M.vol + M.volOther; a.mass += M.mass; a.idle += M.idle; a.wait += M.wait; a.diff += M.nDiff; a.under += M.nUnder; a.over += M.over; a.oee += M.oee; a.lost += M.moneyUnder + M.moneyOver; return a; }, { trips: 0, units: 0, vol: 0, mass: 0, idle: 0, wait: 0, diff: 0, under: 0, over: 0, oee: 0, lost: 0 });
+    const avgOee = T.oee / list.length, dl = iso => iso.slice(8, 10) + '.' + iso.slice(5, 7);
+    const tg = '📦 ' + s.name + ' · ' + (n === 1 ? 'отчёт за ' + dl(st.date) : 'отчёт за ' + dl(list[0].iso) + '–' + dl(st.date)) + '\nМашин: ' + T.trips + ' · ' + s.unitCap.toLowerCase() + ': ' + num(T.units) + '\n' + s.measure.label + ': ' + num(T.vol) + ' ' + s.measure.unit + ' · масса ' + num(T.mass) + ' т\nЭффективность: ' + pct(avgOee) + ' при плане ' + pct(cfg().oeePlan) + '\nПростои: ' + Q.fmtDur(T.idle) + ' · ожидание машин: ' + Q.fmtDur(T.wait) + '\n' + (s.kind === 'items' ? 'Расхождения с накладными: ' + T.diff + ' рейсов, лишних без документов: ' + T.over + ' (' + Q.money(T.over * cfg().price) + ')' : 'Недогруженные самосвалы: ' + T.under + ' · упущено ≈ ' + Q.money(T.lost));
+    v.innerHTML = '<div class="head"><h1>Отчёт за ' + (n === 1 ? dl(st.date) : n + ' дней по ' + dl(st.date)) + '</h1><p>Сводка по всем выбранным точкам. Таблицу можно скопировать в Excel, текст — в Telegram.</p></div>' +
+      '<div class="row" style="margin-bottom:14px"><div class="seg">' + [[1, 'День'], [7, 'Неделя'], [30, 'Месяц']].map(([k, t]) => '<button data-p="' + k + '" aria-pressed="' + (n === k) + '">' + t + '</button>').join('') + '</div><button class="btn sm" id="rCp">Копировать таблицу</button></div>' +
+      '<div class="kpis"><div class="kpi"><span class="l">Машин загружено</span><span class="v">' + num(T.trips) + '</span><span class="s">' + num(T.units) + ' ' + unitW(T.units) + '</span></div><div class="kpi"><span class="l">' + s.measure.label + '</span><span class="v">' + num(T.vol) + ' <small>' + s.measure.unit + '</small></span><span class="s">' + num(T.mass) + ' т</span></div><div class="kpi"><span class="l">Простои и ожидание</span><span class="v">' + num((T.idle + T.wait) / 3600) + ' <small>ч</small></span><span class="s">простои ' + Q.fmtDur(T.idle) + '</span></div><div class="kpi key"><span class="l">Средняя эффективность</span><span class="v">' + pct(avgOee, 1) + '</span><span class="s">план ' + pct(cfg().oeePlan) + '</span></div></div>' +
+      (n > 1 ? '<section class="panel" style="margin-top:14px"><header><h2>' + s.measure.label + ' по дням, ' + s.measure.unit + '</h2></header><div class="fig sm" id="rCh"></div></section>' : '') +
+      '<div class="grid2" style="margin-top:14px"><section class="panel"><div class="scroll"><table class="t" id="tbR"><thead><tr><th>Дата</th><th class="num">Машин</th><th class="num">' + s.unitCap + '</th><th class="num">' + s.measure.label + '</th><th class="num">Эффективность</th><th class="num">Простои</th><th class="num">' + (s.kind === 'items' ? 'Расхождения' : 'Недогруз') + '</th></tr></thead><tbody>' +
+      list.slice().reverse().map(x => '<tr><td class="nw">' + dl(x.iso) + '</td><td class="num">' + x.M.tripsN + '</td><td class="num">' + num(x.M.units) + '</td><td class="num">' + num(x.M.vol + x.M.volOther) + '</td><td class="num">' + pct(x.M.oee, 1) + '</td><td class="num">' + Q.fmtDur(x.M.idle) + '</td><td class="num">' + (s.kind === 'items' ? x.M.nDiff : x.M.nUnder) + '</td></tr>').join('') + '</tbody></table></div></section>' +
+      '<section class="panel"><header><h2>Сообщение в Telegram</h2><button class="btn sm" id="rTg">Копировать текст</button></header><div class="tg">' + esc(tg) + '</div><p class="note" style="margin-top:10px">В рабочей версии бот отправляет такой отчёт сам после каждой смены. Получатели настраиваются в разделе «Уведомления».</p></section></div>';
+    $$('[data-p]', v).forEach(b => b.onclick = () => { st.rep.period = +b.dataset.p; render(); });
+    $('#rCp', v).onclick = () => copyText(tableTSV($('#tbR', v)), 'Отчёт');
+    $('#rTg', v).onclick = () => copyText(tg, 'Текст');
+    if (n > 1) C.bars($('#rCh', v), { cats: list.map(x => dl(x.iso)), series: [{ name: s.toTruck, color: 'var(--s1)', values: list.map(x => x.M.vol) }, { name: s.other, color: 'var(--s2)', values: list.map(x => x.M.volOther) }], unit: s.measure.unit, tip: i => '<b>' + dl(list[i].iso) + '</b><br>' + s.toTruck + ': ' + num(list[i].M.vol) + '<br>' + s.other + ': ' + num(list[i].M.volOther) + '<br>Эффективность ' + pct(list[i].M.oee, 1) });
+  }
+
+  /* ---------- уведомления ---------- */
+  function rulesDef() {
+    const s = site();
+    return [
+      { id: 'diff', on: true, name: s.kind === 'items' ? 'Расхождение с накладной' : 'Недогруз самосвала', unit: s.kind === 'items' ? 'шт и больше' : 'ковша и больше', v: s.kind === 'items' ? 1 : 2, to: ['Руководство', 'Охрана КПП'] },
+      { id: 'idle', on: true, name: 'Простой техники дольше', unit: 'мин', v: 10, to: ['Мастер смены'] },
+      { id: 'empty', on: true, name: s.empty + ' подряд', unit: 'раза', v: 2, to: ['Мастер смены'] },
+      { id: 'off', on: true, name: 'Камера без связи дольше', unit: 'мин', v: 5, to: ['Инженер QAZTRACKER'] },
+      { id: 'oee', on: false, name: 'Эффективность смены ниже', unit: '%', v: 45, to: ['Руководство'] },
+      { id: 'rep', on: true, name: 'Отчёт по итогам смены', unit: 'после закрытия смены', v: null, to: ['Руководство'] }
+    ];
+  }
+  function alerts(v) {
+    const s = site(); st.rules = st.rules || {}; const R = st.rules[s.id] || (st.rules[s.id] = rulesDef());
+    const M = Q.metrics(s, days(), win(), opts()), get = id => R.find(r => r.id === id);
+    const feed = M.anomalies.filter(a => (a.kind === 'diff' && get('diff').on && Math.abs(a.trip.fact - a.trip.plan) >= get('diff').v) || (a.kind === 'idle' && get('idle').on && (a.idle.to - a.idle.from) / 60 >= get('idle').v) || (a.kind === 'empty' && get('empty').on) || (a.kind === 'off' && get('off').on));
+    const chats = ['Руководство', 'Мастер смены', 'Охрана КПП', 'Инженер QAZTRACKER'];
+    v.innerHTML = '<div class="head"><h1>Уведомления в Telegram</h1><p>Правила, по которым бот пишет в чаты. За ' + shiftName() + ' сработало бы ' + feed.length + ' ' + Q.plural(feed.length, ['уведомление', 'уведомления', 'уведомлений']) + '.</p></div>' +
+      '<div class="grid2"><section class="panel"><header><h2>Правила</h2></header>' + R.map((r, i) => '<div class="rule"><input type="checkbox" data-on="' + i + '"' + (r.on ? ' checked' : '') + ' aria-label="Включить правило" style="width:20px;height:20px;accent-color:var(--band)"><div><b>' + esc(r.name) + '</b>' + (r.v != null ? ' <input type="number" data-v="' + i + '" value="' + r.v + '" aria-label="Порог"> ' : ' ') + '<span class="muted">' + esc(r.unit) + '</span><div class="row" style="margin-top:6px">' + chats.map(c => '<button class="chip" data-to="' + i + '|' + c + '" aria-pressed="' + r.to.includes(c) + '">' + c + '</button>').join('') + '</div></div><span></span></div>').join('') + '</section>' +
+      '<section class="panel"><header><h2>Лента за ' + shiftName() + '</h2><span class="muted small">' + feed.length + '</span></header><div class="list" style="max-height:520px">' + (feed.length ? feed.map((a, i) => '<button data-fe="' + i + '"><b>' + Q.fmtT(a.time) + '</b><span>' + esc(a.text) + ' · ' + esc(pointName(a.point)) + (a.trip ? ' · ' + esc(a.trip.plate) : '') + '</span></button>').join('') : '<p class="empty">Ничего не сработало</p>') + '</div>' +
+      (feed[0] ? '<h3 style="margin:14px 0 8px">Так выглядит сообщение</h3><div class="tg">⚠️ ' + esc(s.name + ' · ' + pointName(feed[0].point)) + '\n' + Q.fmtT(feed[0].time) + ' — ' + esc(feed[0].text) + (feed[0].trip ? '\nМашина ' + esc(feed[0].trip.plate) + (s.kind === 'items' ? ', накладная №' + esc(feed[0].trip.invoice) : '') : '') + '\n▶ Видео: ссылка на фрагмент архива</div>' : '') + '</section></div>';
+    const save = () => LS.set('rules', st.rules);
+    $$('[data-on]', v).forEach(c => c.onchange = () => { R[+c.dataset.on].on = c.checked; save(); render(); });
+    $$('input[data-v]', v).forEach(c => c.onchange = () => { R[+c.dataset.v].v = +c.value; save(); render(); });
+    $$('[data-to]', v).forEach(b => b.onclick = () => { const [i, c] = b.dataset.to.split('|'); const r = R[+i]; r.to = r.to.includes(c) ? r.to.filter(x => x !== c) : r.to.concat(c); save(); b.setAttribute('aria-pressed', r.to.includes(c)); });
+    $$('[data-fe]', v).forEach(b => b.onclick = () => { const a = feed[+b.dataset.fe]; openVideo(a.point, a.time); });
+  }
+
+  /* ---------- оборудование ---------- */
+  function points(v) {
+    const s = site(), now = new Date(), nowS = now.getHours() * 3600 + now.getMinutes() * 60;
+    v.innerHTML = '<div class="head"><h1>Оборудование</h1><p>Состояние камер и серверов на точках погрузки за последние 14 дней.</p></div><div class="cards">' + s.points.map((p, i) => {
+      const hist = []; for (let k = 13; k >= 0; k--) { const d = new Date(st.date + 'T12:00:00'); d.setDate(d.getDate() - k); const g = Q.genDay(s, p, isoOf(d)); hist.push(g.offline.reduce((a, x) => a + x.to - x.from, 0)); }
+      const today = Q.genDay(s, p, TODAY), off = today.offline.find(x => nowS >= x.from && nowS < x.to), up = 1 - hist.reduce((a, b) => a + b, 0) / (14 * (today.dayEnd - today.dayStart));
+      return '<section class="panel"><header><h3><span class="dot' + (off ? ' off' : '') + '"></span>' + esc(p.name) + '</h3></header><div class="kv"><span>Тип</span><b>' + esc(p.type) + '</b><span>Камеры</span><b>' + esc(p.cams) + '</b><span>Сервер на точке</span><b>' + (off ? 'нет связи' : 'онлайн · ' + (48 + Q.hashStr(p.id) % 14) + ' °C') + '</b><span>Архив</span><b>30 дней · занято ' + (55 + Q.hashStr(p.id + 'd') % 30) + '%</b><span>Доступность за 14 дней</span><b>' + pct(up, 1) + '</b></div>' +
+        '<div style="display:flex;gap:3px;margin-top:12px" aria-label="Связь по дням">' + hist.map(x => '<i title="' + (x ? 'без связи ' + Q.fmtDur(x) : 'без сбоев') + '" style="flex:1;height:22px;border-radius:3px;background:' + (x ? 'var(--s2)' : 'var(--s5)') + '"></i>').join('') + '</div><p class="note" style="margin-top:6px">Зелёный — день без сбоев, оранжевый — были перерывы связи.</p>' +
+        '<div class="row" style="margin-top:10px"><button class="btn sm" data-lv="' + p.id + '">Открыть архив</button></div></section>';
+    }).join('') + '</div>';
+    $$('[data-lv]', v).forEach(b => b.onclick = () => openVideo(b.dataset.lv, null));
+  }
+
+  /* ---------- параметры ---------- */
+  function setup(v) {
+    const s = site(), c = cfg();
+    v.innerHTML = '<div class="head"><h1>Параметры площадки</h1><p>' + esc(s.name) + '. Изменения пересчитывают все показатели и сохраняются в этом браузере.</p></div><div class="grid2">' +
+      '<section class="panel"><header><h2>Расчёт</h2></header><div class="stack">' +
+      '<label class="f">Методика расчёта ' + (s.kind === 'items' ? 'массы' : 'объёма') + '<select id="sM">' + s.methods.map(m => '<option value="' + m.id + '"' + (m.id === c.method ? ' selected' : '') + '>' + m.name + '</option>').join('') + '</select></label>' +
+      '<div class="row"><label class="f">Норматив цикла, с<input type="number" id="sN" value="' + c.cycleNorm + '"></label><label class="f">План эффективности, %<input type="number" id="sO" value="' + Math.round(c.oeePlan * 100) + '"></label><label class="f">Цена, ₸ ' + s.priceUnit + '<input type="number" id="sPr" style="width:140px" value="' + c.price + '"></label></div>' +
+      '<div class="row"><label class="f">Цикл от, с<input type="number" id="sc0" value="' + c.norms.cyc[0] + '"></label><label class="f">до, с<input type="number" id="sc1" value="' + c.norms.cyc[1] + '"></label><label class="f">Погрузка от, мин<input type="number" id="st0" value="' + c.norms.trip[0] + '"></label><label class="f">до, мин<input type="number" id="st1" value="' + c.norms.trip[1] + '"></label></div>' +
+      '<div class="row"><button class="btn pri" id="sSave">Пересчитать всё</button><button class="btn" id="sReset">Вернуть стандартные</button></div></div></section>' +
+      '<section class="panel"><header><h2>Точки погрузки</h2></header><div class="scroll"><table class="t"><thead><tr><th>Точка</th><th class="num">' + (s.kind === 'items' ? 'Площадь рулона, м²' : 'Объём ковша, м³') + '</th><th class="num">Масса единицы, т</th></tr></thead><tbody>' + s.points.map((p, i) => '<tr><td>' + esc(p.name) + '</td><td class="num"><input type="number" step="0.1" data-per="' + i + '" value="' + p.per + '"></td><td class="num"><input type="number" step="0.01" data-mass="' + i + '" value="' + num(p.mass, 2).replace(',', '.') + '"></td></tr>').join('') + '</tbody></table></div></section>' +
+      '<section class="panel"><header><h2>Смены и перерывы</h2></header><div class="kv">' + s.shifts.map(x => '<span>' + x.name + '</span><b>' + Q.fmtT(x.from) + '–' + Q.fmtT(x.to) + '</b>').join('') + s.breaks.map(x => '<span>' + x.name + '</span><b>' + Q.fmtT(x.from) + '–' + Q.fmtT(x.to) + '</b>').join('') + '</div><p class="note" style="margin-top:10px">Перерывы не входят в плановое время и закрашены штриховкой на ленте.</p></section>' +
+      '<section class="panel"><header><h2>Справочник машин</h2><span class="muted small">' + s.fleet.length + '</span></header><div class="scroll"><table class="t"><thead><tr><th>Госномер</th><th>Машина</th><th class="num">' + (s.kind === 'items' ? 'Обычно, рулонов' : 'Кузов, м³') + '</th></tr></thead><tbody>' + s.fleet.map(f => '<tr><td class="nw">' + esc(f.plate) + '</td><td>' + esc(f.model) + '</td><td class="num">' + (f.plan ? f.plan[0] + '–' + f.plan[1] : f.cap) + '</td></tr>').join('') + '</tbody></table></div></section>' +
+      '<section class="panel"><header><h2>Пользователи и доступ</h2></header><div class="kv"><span>Директор</span><b>всё, отчёты, деньги</b><span>Мастер смены</span><b>лента, правка заездов, простои</b><span>Охрана КПП</span><b>live, журнал рейсов</b><span>Бухгалтерия</span><b>отчёты, сверка с накладными</b></div></section></div>';
+    const save = () => { LS.set('set_' + s.id, c); toast('Показатели пересчитаны'); };
+    $('#sSave', v).onclick = () => { c.method = $('#sM').value; c.cycleNorm = +$('#sN').value || s.cycleNorm; c.oeePlan = (+$('#sO').value || 50) / 100; c.price = +$('#sPr').value || s.price; c.norms = { cyc: [+$('#sc0').value, +$('#sc1').value], trip: [+$('#st0').value, +$('#st1').value] }; save(); go('overview'); };
+    $('#sReset', v).onclick = () => { delete st.set[s.id]; LS.set('set_' + s.id, {}); render(); toast('Стандартные параметры'); };
+    $$('[data-per]', v).forEach(i => i.onchange = () => { s.points[+i.dataset.per].per = +i.value || s.points[+i.dataset.per].per; toast('Сохранено'); });
+    $$('[data-mass]', v).forEach(i => i.onchange = () => { s.points[+i.dataset.mass].mass = +i.value || s.points[+i.dataset.mass].mass; toast('Сохранено'); });
+  }
+
+  /* ---------- запуск ---------- */
+  function route() { const h = location.hash.slice(1); st.page = PAGES.some(p => p[0] === h) ? h : 'overview'; render(); }
+  if (!Q.SITES[st.site]) st.site = 'factory';
+  shell(); window.addEventListener('hashchange', route); route();
+  new MutationObserver(() => render()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render()); } catch (e) { }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = $('#modal'); m.style.display = 'none'; m.innerHTML = ''; } });
+}
+
+</script>
+</body>
+</html>
